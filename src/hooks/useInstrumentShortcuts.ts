@@ -20,6 +20,7 @@ export function useInstrumentShortcuts() {
       }
 
       const state = useSimulationStore.getState();
+      if (state.viewMode !== 'simulator') return;
 
       if (e.code === 'Space') {
         e.preventDefault();

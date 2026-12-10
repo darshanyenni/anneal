@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { COLORS, setupHiDpiCanvas } from '@/components/canvas/canvasUtils';
+import { getCanvasTheme, setupHiDpiCanvas } from '@/components/canvas/canvasUtils';
 import { annealWorkerClient } from '@/engine/workerClient';
+import { useThemeStore } from '@/hooks/useTheme';
 import { useSimulationStore } from '@/store/useSimulationStore';
 import { cn } from '@/lib/utils';
 
@@ -33,16 +34,18 @@ export function TunnelingOscilloscope() {
           const height = 52;
           setupHiDpiCanvas(canvas, ctx, width, height);
 
+          const isDark = useThemeStore.getState().theme === 'dark';
+          const theme = getCanvasTheme(isDark);
           const snap = annealWorkerClient.getLatestSnapshot();
           const { params, status } = useSimulationStore.getState();
           const gammaText = `Γ ${params.gamma.toFixed(2)}`;
           setGammaTag((prev) => (prev === gammaText ? prev : gammaText));
 
           // Background & micro-grid
-          ctx.fillStyle = COLORS.recessed;
+          ctx.fillStyle = theme.recessed;
           ctx.fillRect(0, 0, width, height);
 
-          ctx.strokeStyle = COLORS.hairline;
+          ctx.strokeStyle = theme.hairline;
           ctx.lineWidth = 0.75;
           for (const gy of [14, 28, 42]) {
             ctx.beginPath();
@@ -65,11 +68,8 @@ export function TunnelingOscilloscope() {
               status === 'annealing' ||
               (snap !== null && snap.quantumEnergy < snap.classicalEnergy);
 
-            // Asymmetric Double-Well Potential V(u) over u in [-1.25, 1.25]
             const vAt = (u: number) => {
-              const well =
-                Math.pow(u * u - 0.68, 2) * (1.2 + barrierScale * 0.9) - 0.24 * u;
-              return well;
+              return Math.pow(u * u - 0.68, 2) * (1.2 + barrierScale * 0.9) - 0.24 * u;
             };
 
             ctx.beginPath();
@@ -80,29 +80,28 @@ export function TunnelingOscilloscope() {
               if (px === 4) ctx.moveTo(px, py);
               else ctx.lineTo(px, py);
             }
-            ctx.strokeStyle = COLORS.inkPrimary;
+            ctx.strokeStyle = theme.inkPrimary;
             ctx.lineWidth = 1.4;
             ctx.stroke();
 
             // Left local minimum (Classical)
-            const leftX = 4 + ((0.22) * (width - 8));
+            const leftX = 4 + 0.22 * (width - 8);
             const leftBaseY = height - 8 - vAt(-0.68) * 28;
             const bounce = Math.sin(timeMs * 0.008) * 2.2;
-            ctx.fillStyle = COLORS.classical;
+            ctx.fillStyle = theme.classical;
             ctx.beginPath();
             ctx.arc(leftX + bounce * 0.6, leftBaseY - 3, 2.8, 0, Math.PI * 2);
             ctx.fill();
 
             // Right global minimum (Quantum)
-            const rightX = 4 + (0.78 * (width - 8));
+            const rightX = 4 + 0.78 * (width - 8);
             const rightBaseY = height - 8 - vAt(0.72) * 28;
 
-            // Tunneling dashed arc through barrier wall
             if (isTunneling) {
               ctx.save();
               ctx.setLineDash([3, 3]);
               ctx.lineDashOffset = -(timeMs * 0.025) % 12;
-              ctx.strokeStyle = isConverged ? COLORS.ground : COLORS.quantum;
+              ctx.strokeStyle = isConverged ? theme.ground : theme.quantum;
               ctx.lineWidth = 1.35;
               ctx.beginPath();
               ctx.moveTo(leftX, leftBaseY - 4);
@@ -111,14 +110,18 @@ export function TunnelingOscilloscope() {
               ctx.restore();
             }
 
-            // Cobalt / Emerald Gaussian Wavepacket widening/narrowing with Γ
             const packetCenterX = 4 + quantumPosNorm * (width - 8);
             const packetU = quantumPosNorm * 2.4 - 1.2;
             const packetBaseY = height - 8 - vAt(packetU) * 28;
             const sigmaPx = 7 + (params.gamma / 4.0) * 18;
-            const packetColor = isConverged ? COLORS.ground : COLORS.quantum;
+            const packetColor = isConverged ? theme.ground : theme.quantum;
+            const packetRgb = isConverged ? theme.groundRgb : theme.quantumRgb;
 
             ctx.save();
+            if (theme.isDark) {
+              ctx.shadowColor = isConverged ? theme.groundGlow : theme.quantumGlow;
+              ctx.shadowBlur = 7;
+            }
             ctx.beginPath();
             for (let dx = -36; dx <= 36; dx += 2) {
               const gx = packetCenterX + dx;
@@ -130,16 +133,13 @@ export function TunnelingOscilloscope() {
             ctx.strokeStyle = packetColor;
             ctx.lineWidth = 1.6;
             ctx.stroke();
-            ctx.fillStyle = isConverged
-              ? 'rgba(0, 153, 101, 0.22)'
-              : 'rgba(0, 71, 255, 0.22)';
+            ctx.fillStyle = `rgba(${packetRgb}, 0.24)`;
             ctx.lineTo(packetCenterX + 36, packetBaseY - 2);
             ctx.lineTo(packetCenterX - 36, packetBaseY - 2);
             ctx.closePath();
             ctx.fill();
             ctx.restore();
           } else {
-            // Mode 2: H(t) Convergence Sparkline
             const hist = snap?.oscilloscope.history ?? [];
             if (hist.length >= 2) {
               let minE = Infinity;
@@ -154,10 +154,9 @@ export function TunnelingOscilloscope() {
               const toY = (e: number) =>
                 height - 6 - ((e - minE) / span) * (height - 12);
 
-              // Classical flat dashed baseline
               ctx.save();
               ctx.setLineDash([4, 3]);
-              ctx.strokeStyle = COLORS.classical;
+              ctx.strokeStyle = theme.classical;
               ctx.lineWidth = 1.2;
               ctx.beginPath();
               hist.forEach((pt, idx) => {
@@ -169,9 +168,14 @@ export function TunnelingOscilloscope() {
               ctx.stroke();
               ctx.restore();
 
-              // Quantum H(t) curve
+              ctx.save();
+              if (theme.isDark) {
+                ctx.shadowColor =
+                  status === 'converged' ? theme.groundGlow : theme.quantumGlow;
+                ctx.shadowBlur = 6;
+              }
               ctx.strokeStyle =
-                status === 'converged' ? COLORS.ground : COLORS.quantum;
+                status === 'converged' ? theme.ground : theme.quantum;
               ctx.lineWidth = 1.65;
               ctx.beginPath();
               hist.forEach((pt, idx) => {
@@ -181,9 +185,10 @@ export function TunnelingOscilloscope() {
                 else ctx.lineTo(x, y);
               });
               ctx.stroke();
+              ctx.restore();
             } else {
               ctx.font = '500 9px "JetBrains Mono", monospace';
-              ctx.fillStyle = COLORS.inkMuted;
+              ctx.fillStyle = theme.inkMuted;
               ctx.textAlign = 'center';
               ctx.textBaseline = 'middle';
               ctx.fillText('IGNITE ANNEAL TO TRACE H(t)', width / 2, height / 2);

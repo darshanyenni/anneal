@@ -10,9 +10,11 @@ import {
   PanelLeft,
   PanelRight,
 } from 'lucide-react';
+import SwitchButton from '@/components/kokonutui/switch-button';
 import { SlidingDomainTabs } from '@/components/custom/SlidingDomainTabs';
 import { Button } from '@/components/ui/button';
 import { annealWorkerClient } from '@/engine/workerClient';
+import { useTheme } from '@/hooks/useTheme';
 import {
   resolveOpenRouterKey,
   subscribeRouterConfig,
@@ -65,8 +67,10 @@ export function TopInstrumentBar() {
     setRightRailOpen,
     aiModalOpen,
     setAiModalOpen,
+    returnToHero,
   } = useSimulationStore();
 
+  const { theme, setTheme } = useTheme();
   const [exportOpen, setExportOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [hasOrKey, setHasOrKey] = useState<boolean>(() =>
@@ -107,9 +111,9 @@ export function TopInstrumentBar() {
 
   return (
     <>
-      <header className="h-[52px] shrink-0 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 flex items-center justify-between gap-2 select-none z-40">
-        {/* Left: Brand + Rail Toggles */}
-        <div className="flex items-center gap-2 min-w-0">
+      <header className="h-[52px] shrink-0 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 sm:px-3 flex items-center justify-between gap-1 sm:gap-2 select-none z-40">
+        {/* Left: Brand (returns to Hero) + Rail Toggles */}
+        <div className="flex items-center gap-1 sm:gap-2 min-w-0 shrink-0">
           <button
             type="button"
             onClick={() => setLeftRailOpen(!leftRailOpen)}
@@ -119,7 +123,12 @@ export function TopInstrumentBar() {
             <PanelLeft className="h-3.5 w-3.5" />
           </button>
 
-          <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={returnToHero}
+            title="Return to ANNEAL Overview"
+            className="flex items-center gap-2 rounded px-1 py-0.5 hover:bg-[var(--bg-recessed)] transition-colors cursor-pointer"
+          >
             <svg
               width="20"
               height="20"
@@ -134,24 +143,24 @@ export function TopInstrumentBar() {
                 width="17"
                 height="17"
                 rx="2"
-                stroke="#111315"
+                stroke="var(--ink-primary)"
                 strokeWidth="1.25"
               />
-              <line x1="6.5" y1="1.5" x2="6.5" y2="18.5" stroke="#D8D4C9" strokeWidth="1" />
-              <line x1="13.5" y1="1.5" x2="13.5" y2="18.5" stroke="#D8D4C9" strokeWidth="1" />
-              <line x1="1.5" y1="6.5" x2="18.5" y2="6.5" stroke="#D8D4C9" strokeWidth="1" />
-              <line x1="1.5" y1="13.5" x2="18.5" y2="13.5" stroke="#D8D4C9" strokeWidth="1" />
-              <circle cx="6.5" cy="6.5" r="1.75" fill="#0047FF" />
-              <circle cx="13.5" cy="13.5" r="1.75" fill="#009965" />
-              <line x1="6.5" y1="6.5" x2="13.5" y2="13.5" stroke="#111315" strokeWidth="1.25" />
+              <line x1="6.5" y1="1.5" x2="6.5" y2="18.5" stroke="var(--border-hairline)" strokeWidth="1" />
+              <line x1="13.5" y1="1.5" x2="13.5" y2="18.5" stroke="var(--border-hairline)" strokeWidth="1" />
+              <line x1="1.5" y1="6.5" x2="18.5" y2="6.5" stroke="var(--border-hairline)" strokeWidth="1" />
+              <line x1="1.5" y1="13.5" x2="18.5" y2="13.5" stroke="var(--border-hairline)" strokeWidth="1" />
+              <circle cx="6.5" cy="6.5" r="1.75" fill="var(--accent-quantum)" />
+              <circle cx="13.5" cy="13.5" r="1.75" fill="var(--accent-ground)" />
+              <line x1="6.5" y1="6.5" x2="13.5" y2="13.5" stroke="var(--ink-primary)" strokeWidth="1.25" />
             </svg>
-            <span className="font-display font-bold text-[15px] tracking-[-0.03em] text-[var(--ink-primary)]">
+            <span className="font-display font-bold text-[13px] sm:text-[15px] tracking-[-0.03em] text-[var(--ink-primary)]">
               ANNEAL
             </span>
             <span className="hidden 2xl:inline-flex items-center rounded border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--ink-secondary)]">
               Q-FIELD v1.0
             </span>
-          </div>
+          </button>
         </div>
 
         {/* Center: 3-Domain Mode Switcher */}
@@ -159,8 +168,8 @@ export function TopInstrumentBar() {
           <SlidingDomainTabs value={domain} onChange={setDomain} />
         </div>
 
-        {/* Right: Status Pill, Demo Scenario Selector, Export/Share, AI Architect */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        {/* Right: Status Pill, Demo Scenario Selector, Export/Share, AI Architect, Theme Switch */}
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           {/* Solver Status Pill */}
           <div className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2.5 py-1">
             <span className="relative flex h-2 w-2">
@@ -198,7 +207,7 @@ export function TopInstrumentBar() {
               id="demo-scenario-select"
               value={scenario.id}
               onChange={(e) => setScenario(e.target.value)}
-              className="appearance-none h-7 rounded border border-[var(--border-hairline)] bg-[var(--bg-recessed)] pl-2 pr-7 font-mono text-[11px] font-medium text-[var(--ink-primary)] hover:border-[var(--ink-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent-quantum)] cursor-pointer max-w-[172px] 2xl:max-w-[215px] truncate"
+              className="appearance-none h-7 rounded border border-[var(--border-hairline)] bg-[var(--bg-recessed)] pl-1.5 sm:pl-2 pr-5 sm:pr-6 font-mono text-[10px] sm:text-[11px] font-medium text-[var(--ink-primary)] hover:border-[var(--ink-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent-quantum)] cursor-pointer max-w-[88px] sm:max-w-[172px] 2xl:max-w-[215px] truncate"
             >
               <optgroup label="DEMO SCENARIOS">
                 {DEMO_SCENARIOS.map((s) => (
@@ -298,6 +307,16 @@ export function TopInstrumentBar() {
             <Cpu className="h-3.5 w-3.5 text-[var(--accent-quantum)]" />
             <span className="hidden lg:inline">AI ARCHITECT</span>
           </Button>
+
+          {/* Animated Dark/Light SwitchButton (@kokonutui) */}
+          <SwitchButton
+            size="sm"
+            showLabel={false}
+            reveal={false}
+            theme={theme}
+            onThemeChange={setTheme}
+            className="h-7 w-7 rounded border-[var(--border-hairline)] bg-[var(--bg-recessed)] text-[var(--ink-primary)] hover:bg-[var(--bg-canvas)] dark:border-[var(--border-hairline)] dark:bg-[var(--bg-recessed)] dark:text-[var(--ink-primary)] dark:hover:bg-[var(--bg-canvas)]"
+          />
 
           <button
             type="button"

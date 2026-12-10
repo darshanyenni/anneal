@@ -1,7 +1,10 @@
-import { COLORS, type ViewportMapper } from '@/components/canvas/canvasUtils';
+import {
+  lerpColorRgb,
+  type CanvasTheme,
+  type ViewportMapper,
+} from '@/components/canvas/canvasUtils';
 import type {
   ScenarioGraph,
-  SimulationStatus,
   WarehouseSolution,
 } from '@/types/simulation';
 
@@ -54,9 +57,10 @@ export function renderWarehouseLattice(
   graph: ScenarioGraph,
   solution: WarehouseSolution,
   mapper: ViewportMapper,
-  status: SimulationStatus,
+  convergeBlend: number,
   showGhosts: boolean,
-  timeMs: number
+  timeMs: number,
+  theme: CanvasTheme
 ) {
   const nodes = graph.nodes;
   const hubs = graph.candidateHubs;
@@ -64,12 +68,9 @@ export function renderWarehouseLattice(
 
   const baseColor =
     mode === 'classical'
-      ? COLORS.classical
-      : status === 'converged'
-        ? COLORS.ground
-        : COLORS.quantum;
+      ? theme.classical
+      : lerpColorRgb(theme.quantumRgb, theme.groundRgb, convergeBlend);
 
-  // Group points by assigned hub for catchment hulls
   const clusterPts: Record<number, Pt[]> = {};
   for (const hId of solution.activeHubIds) {
     const hub = hubs[hId];
@@ -81,10 +82,8 @@ export function renderWarehouseLattice(
   // 1. Assignment Spokes (0.75px translucent)
   ctx.strokeStyle =
     mode === 'classical'
-      ? 'rgba(255, 59, 0, 0.22)'
-      : status === 'converged'
-        ? 'rgba(0, 153, 101, 0.22)'
-        : 'rgba(0, 71, 255, 0.22)';
+      ? `rgba(${theme.classicalRgb}, 0.24)`
+      : lerpColorRgb(theme.quantumRgb, theme.groundRgb, convergeBlend, 0.26);
   ctx.lineWidth = 0.75;
 
   ctx.beginPath();
@@ -119,17 +118,20 @@ export function renderWarehouseLattice(
 
     ctx.fillStyle =
       mode === 'classical'
-        ? 'rgba(255, 59, 0, 0.055)'
-        : status === 'converged'
-          ? 'rgba(0, 153, 101, 0.055)'
-          : 'rgba(0, 71, 255, 0.055)';
+        ? `rgba(${theme.classicalRgb}, ${theme.isDark ? 0.08 : 0.055})`
+        : lerpColorRgb(
+            theme.quantumRgb,
+            theme.groundRgb,
+            convergeBlend,
+            theme.isDark ? 0.08 : 0.055
+          );
     ctx.fill();
 
     ctx.setLineDash([4, 4]);
     ctx.strokeStyle =
       mode === 'classical'
-        ? 'rgba(255, 59, 0, 0.35)'
-        : 'rgba(0, 71, 255, 0.35)';
+        ? `rgba(${theme.classicalRgb}, 0.4)`
+        : lerpColorRgb(theme.quantumRgb, theme.groundRgb, convergeBlend, 0.42);
     ctx.lineWidth = 1;
     ctx.stroke();
   }
@@ -140,7 +142,7 @@ export function renderWarehouseLattice(
     const pulse = 1 + Math.sin(timeMs * 0.006) * 0.14;
     ctx.save();
     ctx.setLineDash([3, 3]);
-    ctx.strokeStyle = 'rgba(0, 71, 255, 0.45)';
+    ctx.strokeStyle = `rgba(${theme.quantumRgb}, 0.5)`;
     ctx.lineWidth = 1.25;
     for (const gId of solution.ghostHubIds) {
       const hub = hubs[gId];
@@ -159,9 +161,9 @@ export function renderWarehouseLattice(
     const py = mapper.toPxY(nd.y);
     ctx.beginPath();
     ctx.arc(px, py, 2.5, 0, Math.PI * 2);
-    ctx.fillStyle = COLORS.surface;
+    ctx.fillStyle = theme.isDark ? '#1E2534' : theme.surface;
     ctx.fill();
-    ctx.strokeStyle = COLORS.inkPrimary;
+    ctx.strokeStyle = theme.inkPrimary;
     ctx.lineWidth = 1;
     ctx.stroke();
   }
@@ -177,55 +179,53 @@ export function renderWarehouseLattice(
     const loadPct = (load / cap) * 100;
     const isOverloaded = loadPct > 95;
 
-    // Classical overload pulse ring
     if (mode === 'classical' && isOverloaded) {
       const pulse = 14 + Math.sin(timeMs * 0.008) * 3;
       ctx.beginPath();
       ctx.arc(hx, hy, pulse, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(255, 59, 0, 0.5)';
+      ctx.strokeStyle = `rgba(${theme.classicalRgb}, 0.55)`;
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
 
-    // Circular load-gauge arc (0° - 360°)
-    const arcColor =
-      isOverloaded
-        ? COLORS.classical
-        : mode === 'quantum' && status === 'converged'
-          ? COLORS.ground
-          : baseColor;
+    const arcColor = isOverloaded ? theme.classical : baseColor;
 
     ctx.beginPath();
     ctx.arc(hx, hy, 11.5, 0, Math.PI * 2);
-    ctx.strokeStyle = COLORS.hairline;
+    ctx.strokeStyle = theme.hairline;
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
+    ctx.save();
+    if (mode === 'quantum' && theme.isDark && !isOverloaded) {
+      ctx.shadowColor =
+        convergeBlend > 0.5 ? theme.groundGlow : theme.quantumGlow;
+      ctx.shadowBlur = 8;
+    }
     const endAngle = -Math.PI / 2 + Math.min(1, loadPct / 100) * Math.PI * 2;
     ctx.beginPath();
     ctx.arc(hx, hy, 11.5, -Math.PI / 2, endAngle);
     ctx.strokeStyle = arcColor;
     ctx.lineWidth = 2.5;
     ctx.stroke();
+    ctx.restore();
 
-    // Machined octagonal hub marker
     drawOctagon(ctx, hx, hy, 6.5);
-    ctx.fillStyle = COLORS.surface;
+    ctx.fillStyle = theme.surface;
     ctx.fill();
-    ctx.strokeStyle = COLORS.inkPrimary;
+    ctx.strokeStyle = theme.inkPrimary;
     ctx.lineWidth = 1.4;
     ctx.stroke();
 
-    // Mono tag
     const tag = `H${String(hId + 1).padStart(2, '0')} · ${Math.round(loadPct)}%`;
     ctx.font = '600 9px "JetBrains Mono", monospace';
     const tw = ctx.measureText(tag).width + 8;
-    ctx.fillStyle = COLORS.surface;
+    ctx.fillStyle = theme.surface;
     ctx.fillRect(hx - tw / 2, hy + 14, tw, 13);
-    ctx.strokeStyle = isOverloaded ? COLORS.classical : COLORS.hairline;
+    ctx.strokeStyle = isOverloaded ? theme.classical : theme.hairline;
     ctx.lineWidth = 1;
     ctx.strokeRect(hx - tw / 2, hy + 14, tw, 13);
-    ctx.fillStyle = isOverloaded ? COLORS.classical : COLORS.inkPrimary;
+    ctx.fillStyle = isOverloaded ? theme.classical : theme.inkPrimary;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(tag, hx, hy + 20.5);

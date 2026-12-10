@@ -1,8 +1,11 @@
-import { COLORS, type ViewportMapper } from '@/components/canvas/canvasUtils';
+import {
+  lerpColorRgb,
+  type CanvasTheme,
+  type ViewportMapper,
+} from '@/components/canvas/canvasUtils';
 import type {
   RoutingSolution,
   ScenarioGraph,
-  SimulationStatus,
 } from '@/types/simulation';
 
 function segmentsIntersectPx(
@@ -31,10 +34,11 @@ export function renderRoutingField(
   graph: ScenarioGraph,
   solution: RoutingSolution,
   mapper: ViewportMapper,
-  status: SimulationStatus,
+  convergeBlend: number,
   trotterSpread: number,
   showGhosts: boolean,
-  timeMs: number
+  timeMs: number,
+  theme: CanvasTheme
 ) {
   const nodes = graph.nodes;
   if (nodes.length === 0) return;
@@ -46,9 +50,9 @@ export function renderRoutingField(
   if (mode === 'quantum' && showGhosts && solution.replicaGhosts.length > 0) {
     const ghostAlpha = Math.max(
       0.04,
-      Math.min(0.18, 0.06 + trotterSpread * 0.14)
+      Math.min(theme.isDark ? 0.24 : 0.18, 0.06 + trotterSpread * 0.16)
     );
-    ctx.strokeStyle = `rgba(0, 71, 255, ${ghostAlpha.toFixed(3)})`;
+    ctx.strokeStyle = `rgba(${theme.quantumRgb}, ${ghostAlpha.toFixed(3)})`;
     ctx.lineWidth = 1;
     for (let g = 0; g < solution.replicaGhosts.length; g++) {
       const ghostRoutes = solution.replicaGhosts[g];
@@ -67,18 +71,23 @@ export function renderRoutingField(
     }
   }
 
-  // 2. Primary Routes
+  // 2. Primary Routes with smooth Cobalt -> Emerald lerp
   const activeColor =
     mode === 'classical'
-      ? COLORS.classical
-      : status === 'converged'
-        ? COLORS.ground
-        : COLORS.quantum;
+      ? theme.classical
+      : lerpColorRgb(theme.quantumRgb, theme.groundRgb, convergeBlend);
 
+  ctx.save();
   ctx.strokeStyle = activeColor;
   ctx.lineWidth = mode === 'classical' ? 1.4 : 1.75;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
+
+  if (mode === 'quantum' && theme.isDark) {
+    ctx.shadowColor =
+      convergeBlend > 0.5 ? theme.groundGlow : theme.quantumGlow;
+    ctx.shadowBlur = 8;
+  }
 
   const edgeList: [number, number, number, number][] = [];
 
@@ -106,11 +115,10 @@ export function renderRoutingField(
     ctx.lineTo(dx0, dy0);
     ctx.stroke();
 
-    // Animated micro-chevrons / light ticks along active Quantum routes
     if (mode === 'quantum' && route.length > 0) {
       const firstNd = nodes[route[0]];
       if (firstNd) {
-        const t = ((timeMs * 0.00045 + r * 0.17) % 1);
+        const t = (timeMs * 0.00045 + r * 0.17) % 1;
         const fx = mapper.toPxX(firstNd.x);
         const fy = mapper.toPxY(firstNd.y);
         const mx = dx0 + (fx - dx0) * t;
@@ -122,10 +130,11 @@ export function renderRoutingField(
       }
     }
   }
+  ctx.restore();
 
   // 3. Classical Route Crossing '×' Markers
   if (mode === 'classical' && edgeList.length > 2) {
-    ctx.strokeStyle = COLORS.classical;
+    ctx.strokeStyle = theme.classical;
     ctx.lineWidth = 1.25;
     let marked = 0;
     for (let i = 0; i < edgeList.length && marked < 36; i++) {
@@ -155,15 +164,15 @@ export function renderRoutingField(
 
     ctx.beginPath();
     ctx.arc(px, py, r, 0, Math.PI * 2);
-    ctx.fillStyle = COLORS.surface;
+    ctx.fillStyle = theme.isDark ? '#1E2534' : theme.surface;
     ctx.fill();
-    ctx.strokeStyle = COLORS.inkPrimary;
+    ctx.strokeStyle = theme.inkPrimary;
     ctx.lineWidth = 1.1;
     ctx.stroke();
 
     if (nd.priority === 3) {
       ctx.beginPath();
-      ctx.arc(px, py, 1.3, 0, Math.PI * 2);
+      ctx.arc(px, py, 1.35, 0, Math.PI * 2);
       ctx.fillStyle = activeColor;
       ctx.fill();
     }
@@ -171,20 +180,22 @@ export function renderRoutingField(
 
   // 5. Primary Depot (double-bordered architectural square with crosshairs)
   ctx.save();
-  ctx.fillStyle = COLORS.surface;
-  ctx.strokeStyle = COLORS.inkPrimary;
+  ctx.fillStyle = theme.surface;
+  ctx.strokeStyle = theme.inkPrimary;
   ctx.lineWidth = 1.5;
   ctx.fillRect(dx0 - 7, dy0 - 7, 14, 14);
   ctx.strokeRect(dx0 - 7, dy0 - 7, 14, 14);
   ctx.strokeStyle = activeColor;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 1.1;
   ctx.strokeRect(dx0 - 4, dy0 - 4, 8, 8);
   ctx.beginPath();
   ctx.moveTo(dx0 - 10, dy0);
   ctx.lineTo(dx0 + 10, dy0);
   ctx.moveTo(dx0, dy0 - 10);
   ctx.lineTo(dx0, dy0 + 10);
-  ctx.strokeStyle = 'rgba(17, 19, 21, 0.35)';
+  ctx.strokeStyle = theme.isDark
+    ? 'rgba(243, 245, 248, 0.35)'
+    : 'rgba(17, 19, 21, 0.35)';
   ctx.stroke();
   ctx.restore();
 }

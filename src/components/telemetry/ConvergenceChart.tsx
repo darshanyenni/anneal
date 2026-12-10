@@ -1,3 +1,4 @@
+import { useTheme } from '@/hooks/useTheme';
 import type { OscilloscopePoint, SimulationStatus } from '@/types/simulation';
 
 interface ConvergenceChartProps {
@@ -11,6 +12,7 @@ export function ConvergenceChart({
   chaosEvents,
   status,
 }: ConvergenceChartProps) {
+  const { isDark } = useTheme();
   const w = 264;
   const h = 84;
   const padL = 6;
@@ -60,8 +62,25 @@ export function ConvergenceChart({
 
   const areaPath = `${quantumPath} L${toX(lastStep).toFixed(1)},${(padT + plotH).toFixed(1)} L${toX(firstStep).toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
 
-  const qStroke = status === 'converged' ? '#009965' : '#0047FF';
-  const qFill = status === 'converged' ? 'rgba(0, 153, 101, 0.09)' : 'rgba(0, 71, 255, 0.09)';
+  const gridStroke = isDark ? '#252C3B' : '#D8D4C9';
+  const labelFill = isDark ? '#5E6678' : '#8C9099';
+  const cStroke = isDark ? '#FF4D2E' : '#FF3B00';
+  const qStroke =
+    status === 'converged'
+      ? isDark
+        ? '#10B981'
+        : '#009965'
+      : isDark
+        ? '#3B82F6'
+        : '#0047FF';
+  const qFill =
+    status === 'converged'
+      ? isDark
+        ? 'rgba(16, 185, 129, 0.12)'
+        : 'rgba(0, 153, 101, 0.09)'
+      : isDark
+        ? 'rgba(59, 130, 246, 0.12)'
+        : 'rgba(0, 71, 255, 0.09)';
 
   return (
     <div className="h-[116px] w-full rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-recessed)] p-2 flex flex-col justify-between">
@@ -76,14 +95,13 @@ export function ConvergenceChart({
       </div>
 
       <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-[84px] overflow-visible">
-        {/* Horizontal gridlines */}
-        <line x1={padL} y1={padT} x2={w - padR} y2={padT} stroke="#D8D4C9" strokeWidth="0.75" />
+        <line x1={padL} y1={padT} x2={w - padR} y2={padT} stroke={gridStroke} strokeWidth="0.75" />
         <line
           x1={padL}
           y1={padT + plotH / 2}
           x2={w - padR}
           y2={padT + plotH / 2}
-          stroke="#D8D4C9"
+          stroke={gridStroke}
           strokeWidth="0.75"
           strokeDasharray="2 2"
         />
@@ -92,26 +110,22 @@ export function ConvergenceChart({
           y1={padT + plotH}
           x2={w - padR}
           y2={padT + plotH}
-          stroke="#D8D4C9"
+          stroke={gridStroke}
           strokeWidth="0.75"
         />
 
-        {/* Quantum area fill */}
         <path d={areaPath} fill={qFill} />
 
-        {/* Classical Baseline dashed line */}
         <path
           d={classicalPath}
           fill="none"
-          stroke="#FF3B00"
+          stroke={cStroke}
           strokeWidth="1.25"
           strokeDasharray="4 3"
         />
 
-        {/* Quantum Hamiltonian solid line */}
         <path d={quantumPath} fill="none" stroke={qStroke} strokeWidth="1.65" />
 
-        {/* Chaos Event Markers (⚡) */}
         {chaosEvents
           .filter((step) => step >= firstStep && step <= lastStep)
           .map((step, idx) => {
@@ -123,7 +137,7 @@ export function ConvergenceChart({
                   y1={padT - 2}
                   x2={cx}
                   y2={padT + plotH}
-                  stroke="#FF3B00"
+                  stroke={cStroke}
                   strokeWidth="1"
                   strokeDasharray="2 2"
                 />
@@ -132,7 +146,7 @@ export function ConvergenceChart({
                   y={padT - 3}
                   textAnchor="middle"
                   fontSize="8"
-                  fill="#FF3B00"
+                  fill={cStroke}
                 >
                   ⚡
                 </text>
@@ -140,13 +154,12 @@ export function ConvergenceChart({
             );
           })}
 
-        {/* Step axis micro-labels */}
         <text
           x={padL}
           y={h - 2}
           fontSize="8"
           fontFamily="JetBrains Mono, monospace"
-          fill="#8C9099"
+          fill={labelFill}
         >
           STEP {firstStep}
         </text>
@@ -156,7 +169,7 @@ export function ConvergenceChart({
           textAnchor="end"
           fontSize="8"
           fontFamily="JetBrains Mono, monospace"
-          fill="#8C9099"
+          fill={labelFill}
         >
           STEP {lastStep}
         </text>

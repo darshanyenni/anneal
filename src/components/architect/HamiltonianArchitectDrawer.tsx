@@ -328,7 +328,7 @@ export function HamiltonianArchitectDrawer() {
                   type="button"
                   onClick={handleCompile}
                   disabled={compiling || !prompt.trim()}
-                  className="w-full h-9 gap-1.5 rounded-[4px] bg-[var(--ink-primary)] hover:bg-[#22262A] text-white font-mono text-[11px] font-semibold cursor-pointer"
+                  className="w-full h-9 gap-1.5 rounded-[4px] bg-[var(--ink-primary)] hover:opacity-90 text-[var(--bg-canvas)] font-mono text-[11px] font-semibold cursor-pointer"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>{compiling ? attemptLabel : 'COMPILE TOPOLOGY'}</span>
@@ -391,7 +391,7 @@ export function HamiltonianArchitectDrawer() {
                     <Button
                       type="button"
                       onClick={handleApplyAndIgnite}
-                      className="w-full h-9 gap-1.5 rounded-[4px] bg-[var(--accent-quantum)] hover:bg-[#0039CC] text-white font-mono text-[11px] font-semibold cursor-pointer"
+                      className="w-full h-9 gap-1.5 rounded-[4px] bg-[var(--accent-quantum)] hover:opacity-90 text-white font-mono text-[11px] font-semibold cursor-pointer"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" />
                       <span>APPLY &amp; IGNITE ANNEAL</span>
@@ -517,7 +517,7 @@ export function HamiltonianArchitectDrawer() {
                       <Button
                         type="button"
                         onClick={handleApplyPatchAndReanneal}
-                        className="w-full h-9 gap-1.5 rounded-[4px] bg-[var(--accent-quantum)] hover:bg-[#0039CC] text-white font-mono text-[11px] font-semibold cursor-pointer"
+                        className="w-full h-9 gap-1.5 rounded-[4px] bg-[var(--accent-quantum)] hover:opacity-90 text-white font-mono text-[11px] font-semibold cursor-pointer"
                       >
                         <Play className="h-3.5 w-3.5 fill-current" />
                         <span>APPLY PATCH &amp; RE-ANNEAL</span>
@@ -557,7 +557,7 @@ export function HamiltonianArchitectDrawer() {
                       type="button"
                       size="sm"
                       onClick={handleSaveKey}
-                      className="h-7 flex-1 rounded-[4px] bg-[var(--ink-primary)] text-white font-mono text-[10px] font-semibold cursor-pointer"
+                      className="h-7 flex-1 rounded-[4px] bg-[var(--ink-primary)] hover:opacity-90 text-[var(--bg-canvas)] font-mono text-[10px] font-semibold cursor-pointer"
                     >
                       {savedNotice ? (
                         <span className="inline-flex items-center gap-1">

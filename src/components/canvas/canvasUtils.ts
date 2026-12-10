@@ -1,6 +1,31 @@
 import type { DisruptionEvent } from '@/types/simulation';
 
-export const COLORS = {
+export interface CanvasTheme {
+  isDark: boolean;
+  canvas: string;
+  surface: string;
+  recessed: string;
+  hairline: string;
+  waterFill: string;
+  inkPrimary: string;
+  inkSecondary: string;
+  inkMuted: string;
+  quantum: string;
+  quantumRgb: string;
+  quantumGlow: string;
+  classical: string;
+  classicalRgb: string;
+  ground: string;
+  groundRgb: string;
+  groundGlow: string;
+  bifurcation: string;
+  gridDot: string;
+  mapStroke: string;
+  mapArterial: string;
+}
+
+const LIGHT_CANVAS_THEME: CanvasTheme = {
+  isDark: false,
   canvas: '#F4F2EC',
   surface: '#FAF9F5',
   recessed: '#EAE7DF',
@@ -10,13 +35,73 @@ export const COLORS = {
   inkSecondary: '#575B62',
   inkMuted: '#8C9099',
   quantum: '#0047FF',
+  quantumRgb: '0, 71, 255',
+  quantumGlow: 'transparent',
   classical: '#FF3B00',
+  classicalRgb: '255, 59, 0',
   ground: '#009965',
+  groundRgb: '0, 153, 101',
+  groundGlow: 'transparent',
   bifurcation: '#7C3AED',
-} as const;
+  gridDot: 'rgba(17, 19, 21, 0.14)',
+  mapStroke: 'rgba(17, 19, 21, 0.08)',
+  mapArterial: 'rgba(17, 19, 21, 0.05)',
+};
+
+const DARK_CANVAS_THEME: CanvasTheme = {
+  isDark: true,
+  canvas: '#0A0C10',
+  surface: '#12151D',
+  recessed: '#191E29',
+  hairline: '#252C3B',
+  waterFill: '#111622',
+  inkPrimary: '#F3F5F8',
+  inkSecondary: '#9BA3B4',
+  inkMuted: '#5E6678',
+  quantum: '#3B82F6',
+  quantumRgb: '59, 130, 246',
+  quantumGlow: 'rgba(96, 165, 250, 0.55)',
+  classical: '#FF4D2E',
+  classicalRgb: '255, 77, 46',
+  ground: '#10B981',
+  groundRgb: '16, 185, 129',
+  groundGlow: 'rgba(16, 185, 129, 0.5)',
+  bifurcation: '#A78BFA',
+  gridDot: 'rgba(243, 245, 248, 0.12)',
+  mapStroke: 'rgba(243, 245, 248, 0.08)',
+  mapArterial: 'rgba(243, 245, 248, 0.055)',
+};
+
+export function getCanvasTheme(isDark: boolean): CanvasTheme {
+  return isDark ? DARK_CANVAS_THEME : LIGHT_CANVAS_THEME;
+}
+
+export function lerpColorRgb(
+  rgbA: string,
+  rgbB: string,
+  t: number,
+  alpha = 1
+): string {
+  const a = rgbA.split(',').map((n) => Number(n.trim()));
+  const b = rgbB.split(',').map((n) => Number(n.trim()));
+  const k = Math.max(0, Math.min(1, t));
+  const r = Math.round(a[0] + (b[0] - a[0]) * k);
+  const g = Math.round(a[1] + (b[1] - a[1]) * k);
+  const bl = Math.round(a[2] + (b[2] - a[2]) * k);
+  return alpha < 1 ? `rgba(${r}, ${g}, ${bl}, ${alpha})` : `rgb(${r}, ${g}, ${bl})`;
+}
 
 export interface ViewportMapper {
   pad: number;
+  topMargin: number;
+  bottomMargin: number;
+  frameX: number;
+  frameY: number;
+  frameW: number;
+  frameH: number;
+  fitSize: number;
+  offsetX: number;
+  offsetY: number;
   plotW: number;
   plotH: number;
   toPxX: (wx: number) => number;
@@ -42,21 +127,46 @@ export function setupHiDpiCanvas(
   return dpr;
 }
 
+/**
+ * Aspect-preserving centered coordinate projection with a reserved top HUD lane
+ * so top regime pills never collide with 0.0..1.0 axis ruler ticks.
+ */
 export function createViewportMapper(
   width: number,
-  height: number,
-  pad = 44
+  height: number
 ): ViewportMapper {
-  const plotW = Math.max(100, width - pad * 2);
-  const plotH = Math.max(100, height - pad * 2);
+  const isCompact = width < 520;
+  const pad = isCompact ? 34 : 44;
+  const rightPad = isCompact ? 16 : 36;
+  const topMargin = 58;
+  const bottomMargin = 48;
+
+  const frameX = pad;
+  const frameY = topMargin;
+  const frameW = Math.max(100, width - pad - rightPad);
+  const frameH = Math.max(100, height - topMargin - bottomMargin);
+
+  const fitSize = Math.min(frameW, frameH);
+  const offsetX = frameX + (frameW - fitSize) / 2;
+  const offsetY = frameY + (frameH - fitSize) / 2;
+
   return {
     pad,
-    plotW,
-    plotH,
-    toPxX: (wx: number) => pad + wx * plotW,
-    toPxY: (wy: number) => pad + wy * plotH,
-    toWorldX: (px: number) => (px - pad) / plotW,
-    toWorldY: (py: number) => (py - pad) / plotH,
+    topMargin,
+    bottomMargin,
+    frameX,
+    frameY,
+    frameW,
+    frameH,
+    fitSize,
+    offsetX,
+    offsetY,
+    plotW: fitSize,
+    plotH: fitSize,
+    toPxX: (wx: number) => offsetX + wx * fitSize,
+    toPxY: (wy: number) => offsetY + wy * fitSize,
+    toWorldX: (px: number) => (px - offsetX) / fitSize,
+    toWorldY: (py: number) => (py - offsetY) / fitSize,
   };
 }
 
@@ -64,29 +174,43 @@ export function drawDraftingGridAndRulers(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  mapper: ViewportMapper
+  mapper: ViewportMapper,
+  theme: CanvasTheme,
+  showRulers = true
 ) {
-  ctx.fillStyle = COLORS.canvas;
+  ctx.fillStyle = theme.canvas;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle 24px engineering dot grid
-  ctx.fillStyle = 'rgba(17, 19, 21, 0.14)';
+  if (!showRulers) {
+    // Subtle 24px engineering dot grid across full stage for Gantt/Oscillator view
+    ctx.fillStyle = theme.gridDot;
+    const step = 24;
+    for (let x = 24; x <= width - 24; x += step) {
+      for (let y = mapper.frameY; y <= height - mapper.bottomMargin; y += step) {
+        ctx.fillRect(x - 0.5, y - 0.5, 1, 1);
+      }
+    }
+    return;
+  }
+
+  // Subtle 24px engineering dot grid across the drafting area
+  ctx.fillStyle = theme.gridDot;
   const step = 24;
-  for (let x = mapper.pad; x <= width - mapper.pad; x += step) {
-    for (let y = mapper.pad; y <= height - mapper.pad; y += step) {
+  for (let x = mapper.offsetX; x <= mapper.offsetX + mapper.fitSize; x += step) {
+    for (let y = mapper.offsetY; y <= mapper.offsetY + mapper.fitSize; y += step) {
       ctx.fillRect(x - 0.5, y - 0.5, 1, 1);
     }
   }
 
-  // Outer blueprint frame
-  ctx.strokeStyle = COLORS.hairline;
+  // Outer blueprint frame aligned to centered aspect-preserving projection
+  ctx.strokeStyle = theme.hairline;
   ctx.lineWidth = 1;
-  ctx.strokeRect(mapper.pad, mapper.pad, mapper.plotW, mapper.plotH);
+  ctx.strokeRect(mapper.offsetX, mapper.offsetY, mapper.fitSize, mapper.fitSize);
 
   // Architectural axis ruler ticks (0.0 — 1.0) along top & left edges
   ctx.font = '500 9px "JetBrains Mono", monospace';
-  ctx.fillStyle = COLORS.inkMuted;
-  ctx.strokeStyle = COLORS.hairline;
+  ctx.fillStyle = theme.inkMuted;
+  ctx.strokeStyle = theme.hairline;
 
   for (let i = 0; i <= 10; i++) {
     const t = i / 10;
@@ -94,26 +218,26 @@ export function drawDraftingGridAndRulers(
     const y = mapper.toPxY(t);
     const label = t.toFixed(1);
 
-    // Top ticks
+    // Top ticks (inside reserved top HUD clearance below 42px lane)
     ctx.beginPath();
-    ctx.moveTo(x, mapper.pad);
-    ctx.lineTo(x, mapper.pad - (i % 2 === 0 ? 6 : 3));
+    ctx.moveTo(x, mapper.offsetY);
+    ctx.lineTo(x, mapper.offsetY - (i % 2 === 0 ? 5 : 2.5));
     ctx.stroke();
     if (i % 2 === 0) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
-      ctx.fillText(label, x, mapper.pad - 8);
+      ctx.fillText(label, x, mapper.offsetY - 7);
     }
 
     // Left ticks
     ctx.beginPath();
-    ctx.moveTo(mapper.pad, y);
-    ctx.lineTo(mapper.pad - (i % 2 === 0 ? 6 : 3), y);
+    ctx.moveTo(mapper.offsetX, y);
+    ctx.lineTo(mapper.offsetX - (i % 2 === 0 ? 5 : 2.5), y);
     ctx.stroke();
     if (i % 2 === 0) {
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
-      ctx.fillText(label, mapper.pad - 8, y);
+      ctx.fillText(label, mapper.offsetX - 7, y);
     }
   }
 }
@@ -121,22 +245,22 @@ export function drawDraftingGridAndRulers(
 export function drawScenarioBackdrop(
   ctx: CanvasRenderingContext2D,
   scenarioId: string,
-  mapper: ViewportMapper
+  mapper: ViewportMapper,
+  theme: CanvasTheme
 ) {
   ctx.save();
   ctx.beginPath();
-  ctx.rect(mapper.pad, mapper.pad, mapper.plotW, mapper.plotH);
+  ctx.rect(mapper.offsetX, mapper.offsetY, mapper.fitSize, mapper.fitSize);
   ctx.clip();
 
   const x = mapper.toPxX;
   const y = mapper.toPxY;
 
-  ctx.strokeStyle = 'rgba(17, 19, 21, 0.08)';
-  ctx.fillStyle = COLORS.waterFill;
+  ctx.strokeStyle = theme.mapStroke;
+  ctx.fillStyle = theme.waterFill;
   ctx.lineWidth = 1;
 
   if (scenarioId === 'deccan-monsoon') {
-    // Western Arabian Sea coastline fill
     ctx.beginPath();
     ctx.moveTo(x(0), y(0));
     ctx.lineTo(x(0.14), y(0));
@@ -146,7 +270,6 @@ export function drawScenarioBackdrop(
     ctx.fill();
     ctx.stroke();
 
-    // Sahyadri escarpment contour hatches
     ctx.setLineDash([4, 4]);
     for (let k = 0; k < 3; k++) {
       const off = 0.04 * (k + 1);
@@ -155,9 +278,8 @@ export function drawScenarioBackdrop(
       ctx.quadraticCurveTo(x(0.24 + off), y(0.48), x(0.34 + off), y(0.92));
       ctx.stroke();
     }
-    // Arterial corridor guidelines (Mumbai-Pune-Hyd-Blr)
     ctx.setLineDash([]);
-    ctx.strokeStyle = 'rgba(17, 19, 21, 0.05)';
+    ctx.strokeStyle = theme.mapArterial;
     ctx.beginPath();
     ctx.moveTo(x(0.18), y(0.32));
     ctx.lineTo(x(0.32), y(0.42));
@@ -167,7 +289,6 @@ export function drawScenarioBackdrop(
     ctx.lineTo(x(0.54), y(0.78));
     ctx.stroke();
   } else if (scenarioId === 'rotterdam-ruhr') {
-    // North Sea port basin on west edge
     ctx.beginPath();
     ctx.moveTo(x(0), y(0.15));
     ctx.quadraticCurveTo(x(0.16), y(0.48), x(0.08), y(0.85));
@@ -176,8 +297,7 @@ export function drawScenarioBackdrop(
     ctx.fill();
     ctx.stroke();
 
-    // Branching Rhine-Ruhr river corridor curves
-    ctx.strokeStyle = 'rgba(17, 19, 21, 0.07)';
+    ctx.strokeStyle = theme.mapArterial;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.moveTo(x(0.12), y(0.52));
@@ -186,13 +306,11 @@ export function drawScenarioBackdrop(
     ctx.quadraticCurveTo(x(0.58), y(0.35), x(0.88), y(0.38));
     ctx.stroke();
   } else if (scenarioId === 'tokyo-micro') {
-    // Tokyo Bay shoreline cutout
     ctx.beginPath();
     ctx.rect(x(0.48), y(0.52), x(0.64) - x(0.48), y(0.72) - y(0.52));
     ctx.fill();
     ctx.stroke();
 
-    // Concentric ring-road blueprint arcs
     ctx.setLineDash([5, 5]);
     const cx = x(0.5);
     const cy = y(0.52);
@@ -201,8 +319,8 @@ export function drawScenarioBackdrop(
       ctx.ellipse(
         cx,
         cy,
-        rNorm * mapper.plotW,
-        rNorm * mapper.plotH,
+        rNorm * mapper.fitSize,
+        rNorm * mapper.fitSize,
         0,
         0,
         Math.PI * 2
@@ -210,7 +328,6 @@ export function drawScenarioBackdrop(
       ctx.stroke();
     }
   } else {
-    // Pacific Med-Air Relief: subtle bathymetric contour rings around archipelago clusters
     const islands = [
       [0.2, 0.24],
       [0.78, 0.22],
@@ -225,8 +342,8 @@ export function drawScenarioBackdrop(
         ctx.ellipse(
           x(ix),
           y(iy),
-          r * mapper.plotW,
-          r * mapper.plotH,
+          r * mapper.fitSize,
+          r * mapper.fitSize,
           0,
           0,
           Math.PI * 2
@@ -245,24 +362,24 @@ export function drawDisruptions(
   width: number,
   height: number,
   mapper: ViewportMapper,
-  timeMs: number
+  timeMs: number,
+  theme: CanvasTheme
 ) {
   if (disruptions.length === 0) return;
 
   for (const d of disruptions) {
     const px = d.x > 1 ? (d.x / 100) * width : mapper.toPxX(d.x);
     const py = d.y > 1 ? (d.y / 100) * height : mapper.toPxY(d.y);
-    const radPx = (d.radius ?? 0.14) * Math.min(mapper.plotW, mapper.plotH);
+    const radPx = (d.radius ?? 0.14) * mapper.fitSize;
 
     ctx.save();
-    // Clip to hazard circle for diagonal Vermilion hatching
     ctx.beginPath();
     ctx.arc(px, py, radPx, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 59, 0, 0.08)';
+    ctx.fillStyle = `rgba(${theme.classicalRgb}, ${theme.isDark ? 0.12 : 0.08})`;
     ctx.fill();
     ctx.clip();
 
-    ctx.strokeStyle = 'rgba(255, 59, 0, 0.24)';
+    ctx.strokeStyle = `rgba(${theme.classicalRgb}, 0.26)`;
     ctx.lineWidth = 1;
     const spacing = 10;
     for (let offset = -radPx * 2; offset < radPx * 2; offset += spacing) {
@@ -273,20 +390,18 @@ export function drawDisruptions(
     }
     ctx.restore();
 
-    // Dashed hazard perimeter + subtle pulse
     const pulse = 1 + Math.sin(timeMs * 0.005) * 0.04;
     ctx.save();
     ctx.beginPath();
     ctx.arc(px, py, radPx * pulse, 0, Math.PI * 2);
     ctx.setLineDash([4, 3]);
-    ctx.strokeStyle = COLORS.classical;
+    ctx.strokeStyle = theme.classical;
     ctx.lineWidth = 1.25;
     ctx.stroke();
 
-    // Center marker + mono tag
     ctx.setLineDash([]);
-    ctx.fillStyle = COLORS.surface;
-    ctx.strokeStyle = COLORS.classical;
+    ctx.fillStyle = theme.surface;
+    ctx.strokeStyle = theme.classical;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(px, py, 5, 0, Math.PI * 2);
@@ -295,12 +410,12 @@ export function drawDisruptions(
 
     ctx.font = '600 9px "JetBrains Mono", monospace';
     const textW = ctx.measureText(d.label).width + 10;
-    ctx.fillStyle = COLORS.surface;
+    ctx.fillStyle = theme.surface;
     ctx.fillRect(px - textW / 2, py + 9, textW, 15);
-    ctx.strokeStyle = 'rgba(255, 59, 0, 0.45)';
+    ctx.strokeStyle = `rgba(${theme.classicalRgb}, 0.55)`;
     ctx.lineWidth = 1;
     ctx.strokeRect(px - textW / 2, py + 9, textW, 15);
-    ctx.fillStyle = COLORS.classical;
+    ctx.fillStyle = theme.classical;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(d.label, px, py + 16.5);

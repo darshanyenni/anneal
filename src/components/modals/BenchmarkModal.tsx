@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { BarChart3, Check, Copy, Play, Square } from 'lucide-react';
+import { useTheme } from '@/hooks/useTheme';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -145,7 +146,7 @@ export function BenchmarkModal() {
                 type="button"
                 size="sm"
                 onClick={runSweep}
-                className="h-8 gap-1.5 rounded-[4px] bg-[var(--accent-quantum)] hover:bg-[#0039CC] text-white font-mono text-[11px] font-semibold cursor-pointer"
+                className="h-8 gap-1.5 rounded-[4px] bg-[var(--accent-quantum)] hover:opacity-90 text-white font-mono text-[11px] font-semibold cursor-pointer"
               >
                 <Play className="h-3 w-3 fill-current" />
                 <span>RUN 4-POINT SWEEP</span>
@@ -241,6 +242,12 @@ export function BenchmarkModal() {
 }
 
 function DualAxisBenchmarkChart({ results }: { results: BenchmarkPointResult[] }) {
+  const { isDark } = useTheme();
+  const axisStroke = isDark ? '#252C3B' : '#D8D4C9';
+  const labelStroke = isDark ? '#9BA3B4' : '#575B62';
+  const groundHex = isDark ? '#10B981' : '#009965';
+  const groundFill = isDark ? 'rgba(16, 185, 129, 0.25)' : 'rgba(0, 153, 101, 0.25)';
+  const quantumHex = isDark ? '#3B82F6' : '#0047FF';
   const w = 540;
   const h = 132;
   const padL = 42;
@@ -266,21 +273,21 @@ function DualAxisBenchmarkChart({ results }: { results: BenchmarkPointResult[] }
       </div>
 
       <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-[132px]">
-        <line x1={padL} y1={padT} x2={padL} y2={padT + plotH} stroke="#D8D4C9" strokeWidth="1" />
-        <line x1={w - padR} y1={padT} x2={w - padR} y2={padT + plotH} stroke="#D8D4C9" strokeWidth="1" />
-        <line x1={padL} y1={padT + plotH} x2={w - padR} y2={padT + plotH} stroke="#D8D4C9" strokeWidth="1" />
+        <line x1={padL} y1={padT} x2={padL} y2={padT + plotH} stroke={axisStroke} strokeWidth="1" />
+        <line x1={w - padR} y1={padT} x2={w - padR} y2={padT + plotH} stroke={axisStroke} strokeWidth="1" />
+        <line x1={padL} y1={padT + plotH} x2={w - padR} y2={padT + plotH} stroke={axisStroke} strokeWidth="1" />
 
         {/* Y-Axis Labels */}
-        <text x={padL - 6} y={padT + 4} textAnchor="end" fontSize="8" fontFamily="JetBrains Mono, monospace" fill="#009965">
+        <text x={padL - 6} y={padT + 4} textAnchor="end" fontSize="8" fontFamily="JetBrains Mono, monospace" fill={groundHex}>
           {maxGain.toFixed(0)}%
         </text>
-        <text x={padL - 6} y={padT + plotH} textAnchor="end" fontSize="8" fontFamily="JetBrains Mono, monospace" fill="#009965">
+        <text x={padL - 6} y={padT + plotH} textAnchor="end" fontSize="8" fontFamily="JetBrains Mono, monospace" fill={groundHex}>
           0%
         </text>
-        <text x={w - padR + 6} y={padT + 4} textAnchor="start" fontSize="8" fontFamily="JetBrains Mono, monospace" fill="#0047FF">
+        <text x={w - padR + 6} y={padT + 4} textAnchor="start" fontSize="8" fontFamily="JetBrains Mono, monospace" fill={quantumHex}>
           {maxTime.toFixed(0)}ms
         </text>
-        <text x={w - padR + 6} y={padT + plotH} textAnchor="start" fontSize="8" fontFamily="JetBrains Mono, monospace" fill="#0047FF">
+        <text x={w - padR + 6} y={padT + plotH} textAnchor="start" fontSize="8" fontFamily="JetBrains Mono, monospace" fill={quantumHex}>
           0ms
         </text>
 
@@ -298,8 +305,8 @@ function DualAxisBenchmarkChart({ results }: { results: BenchmarkPointResult[] }
                   width={36}
                   height={Math.max(2, barH)}
                   rx="2"
-                  fill="rgba(0, 153, 101, 0.25)"
-                  stroke="#009965"
+                  fill={groundFill}
+                  stroke={groundHex}
                   strokeWidth="1.25"
                 />
               )}
@@ -309,7 +316,7 @@ function DualAxisBenchmarkChart({ results }: { results: BenchmarkPointResult[] }
                 textAnchor="middle"
                 fontSize="9"
                 fontFamily="JetBrains Mono, monospace"
-                fill="#575B62"
+                fill={labelStroke}
               >
                 {scale}N
               </text>
@@ -329,7 +336,7 @@ function DualAxisBenchmarkChart({ results }: { results: BenchmarkPointResult[] }
               })
               .join(' ')}
             fill="none"
-            stroke="#0047FF"
+            stroke={quantumHex}
             strokeWidth="1.75"
           />
         )}
@@ -337,7 +344,7 @@ function DualAxisBenchmarkChart({ results }: { results: BenchmarkPointResult[] }
           const scaleIdx = SCALES.indexOf(r.nodeScale as (typeof SCALES)[number]);
           const cx = padL + (((scaleIdx >= 0 ? scaleIdx : i) + 0.5) / SCALES.length) * plotW;
           const cy = padT + plotH - (r.solveTimeMs / maxTime) * plotH;
-          return <circle key={r.nodeScale} cx={cx} cy={cy} r="3.5" fill="#0047FF" />;
+          return <circle key={r.nodeScale} cx={cx} cy={cy} r="3.5" fill={quantumHex} />;
         })}
       </svg>
     </div>

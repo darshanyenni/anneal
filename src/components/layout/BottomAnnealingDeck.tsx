@@ -46,13 +46,13 @@ export function BottomAnnealingDeck() {
   }, [helpOpen]);
 
   return (
-    <footer className="h-[112px] shrink-0 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 2xl:px-3.5 py-2 flex items-center justify-between gap-2 2xl:gap-3 select-none z-30 relative">
+    <footer className="md:h-[112px] shrink-0 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 2xl:px-3.5 py-2 flex flex-wrap md:flex-nowrap items-center justify-between gap-2 2xl:gap-3 select-none z-30 relative">
       {/* Left: Tactile Primary Action Cluster */}
       <div className="flex items-center gap-1.5 2xl:gap-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-recessed)] p-1.5 2xl:p-2 shrink-0">
         <Button
           type="button"
           onClick={igniteAnneal}
-          className="h-9 gap-1.5 rounded-[4px] bg-[var(--accent-quantum)] hover:bg-[#0039CC] text-white font-mono text-[11px] font-semibold tracking-[0.04em] px-2.5 2xl:px-3.5 shadow-xs cursor-pointer active:translate-y-[0.5px]"
+          className="h-9 gap-1.5 rounded-[4px] bg-[var(--accent-quantum)] hover:opacity-90 text-white font-mono text-[11px] font-semibold tracking-[0.04em] px-2.5 2xl:px-3.5 shadow-xs cursor-pointer active:translate-y-[0.5px]"
         >
           <Play className="h-3.5 w-3.5 fill-current" />
           <span>{isAnnealing ? 'ANNEALING...' : 'IGNITE ANNEAL'}</span>
@@ -96,9 +96,9 @@ export function BottomAnnealingDeck() {
       </div>
 
       {/* Center-Left: Precision Dual Physics Scrubbers & Trotter Slices */}
-      <div className="flex items-center gap-3 2xl:gap-4 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2.5 2xl:px-3.5 py-2 shrink-0">
+      <div className="order-3 md:order-none w-full md:w-auto flex items-center justify-between md:justify-start gap-2 md:gap-3 2xl:gap-4 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2 md:px-2.5 2xl:px-3.5 py-1.5 md:py-2 shrink-0">
         {/* Transverse Field Γ */}
-        <div className="w-[118px] 2xl:w-[144px] space-y-1.5">
+        <div className="flex-1 min-w-[78px] md:flex-none md:w-[118px] 2xl:w-[144px] space-y-1.5">
           <div className="flex items-center justify-between">
             <span className="font-mono text-[10px] font-medium text-[var(--ink-secondary)]">
               Transverse Field Γ
@@ -128,7 +128,7 @@ export function BottomAnnealingDeck() {
         <div className="h-10 w-[1px] bg-[var(--border-hairline)]" />
 
         {/* Thermal Temp T */}
-        <div className="w-[118px] 2xl:w-[144px] space-y-1.5">
+        <div className="flex-1 min-w-[78px] md:flex-none md:w-[118px] 2xl:w-[144px] space-y-1.5">
           <div className="flex items-center justify-between">
             <span className="font-mono text-[10px] font-medium text-[var(--ink-secondary)]">
               Thermal Temp T
@@ -172,7 +172,7 @@ export function BottomAnnealingDeck() {
       </div>
 
       {/* Right: Live 1D Energy Barrier Tunneling Oscilloscope + [?] Shortcuts Trigger */}
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="order-2 md:order-none flex items-center gap-2 shrink-0">
         <TunnelingOscilloscope />
 
         <div className="relative">

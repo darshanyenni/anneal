@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, GripVertical } from 'lucide-react';
 import {
-  COLORS,
   createViewportMapper,
   drawDisruptions,
   drawDraftingGridAndRulers,
   drawScenarioBackdrop,
+  getCanvasTheme,
   setupHiDpiCanvas,
 } from '@/components/canvas/canvasUtils';
 import { renderRoutingField } from '@/components/canvas/renderers/renderRoutingField';
 import { renderSchedulingResonance } from '@/components/canvas/renderers/renderSchedulingResonance';
 import { renderWarehouseLattice } from '@/components/canvas/renderers/renderWarehouseLattice';
 import { annealWorkerClient } from '@/engine/workerClient';
+import { useThemeStore } from '@/hooks/useTheme';
 import { useSimulationStore } from '@/store/useSimulationStore';
 import type { ChaosTool, WorkerSnapshot } from '@/types/simulation';
 import { cn } from '@/lib/utils';
@@ -55,10 +56,10 @@ function computeBlastImpactLabel(
 
   if (snap.domain === 'scheduling') {
     const dockCount = Math.max(1, snap.graph.docks.length);
-    const padL = mapper.pad + 46;
-    const padR = width - mapper.pad;
-    const padT = mapper.pad + 18;
-    const splitY = padT + (height - padT - mapper.pad) * 0.72;
+    const padL = mapper.frameX + 46;
+    const padR = width - (width < 520 ? 14 : 30);
+    const padT = mapper.frameY + 14;
+    const splitY = padT + (height - padT - mapper.bottomMargin) * 0.72;
     const ganttW = Math.max(120, padR - padL);
     const ganttH = Math.max(80, splitY - padT - 10);
     const dockIdx = Math.max(
@@ -202,10 +203,10 @@ function findHoverTarget(
   ) {
     const docks = graph.docks;
     const dockCount = Math.max(1, docks.length);
-    const padL = mapper.pad + 46;
-    const padR = width - mapper.pad;
-    const padT = mapper.pad + 18;
-    const splitY = padT + (height - padT - mapper.pad) * 0.72;
+    const padL = mapper.frameX + 46;
+    const padR = width - (width < 520 ? 14 : 30);
+    const padT = mapper.frameY + 14;
+    const splitY = padT + (height - padT - mapper.bottomMargin) * 0.72;
     const ganttW = Math.max(120, padR - padL);
     const ganttH = Math.max(80, splitY - padT - 10);
     const laneH = ganttH / dockCount;
@@ -254,6 +255,7 @@ export function BlueprintStage() {
   const hoverRef = useRef<HoverInspection | null>(null);
   const shockwavesRef = useRef<Shockwave[]>([]);
   const animCurtainTargetRef = useRef<number | null>(null);
+  const convergeBlendRef = useRef<number>(0);
 
   const [coords, setCoords] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [hoverInfo, setHoverInfo] = useState<HoverInspection | null>(null);
@@ -276,7 +278,6 @@ export function BlueprintStage() {
     domain,
   } = useSimulationStore();
 
-  // ESC key cancels armed chaos mode
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && useSimulationStore.getState().armedChaosTool) {
@@ -327,7 +328,10 @@ export function BlueprintStage() {
           const { width, height } = sizeRef.current;
           setupHiDpiCanvas(canvas, ctx, width, height);
 
+          const isDark = useThemeStore.getState().theme === 'dark';
+          const theme = getCanvasTheme(isDark);
           const store = useSimulationStore.getState();
+
           if (animCurtainTargetRef.current !== null) {
             const diff = animCurtainTargetRef.current - store.phaseCurtain;
             if (Math.abs(diff) < 0.3) {
@@ -343,17 +347,24 @@ export function BlueprintStage() {
           const mapper = createViewportMapper(width, height);
           const snap = annealWorkerClient.getLatestSnapshot();
 
-          // 1. Drafting grid + architectural rulers
-          drawDraftingGridAndRulers(ctx, width, height, mapper);
+          // Smooth color lerp (Cobalt -> Emerald) across frames
+          const targetBlend = snap?.status === 'converged' ? 1 : 0;
+          convergeBlendRef.current +=
+            (targetBlend - convergeBlendRef.current) * 0.08;
+          const blend = convergeBlendRef.current;
+
+          // 1. Drafting grid + architectural rulers (omit spatial rulers in scheduling mode)
+          const showRulers = !snap || snap.domain !== 'scheduling';
+          drawDraftingGridAndRulers(ctx, width, height, mapper, theme, showRulers);
 
           // 2. Scenario geographic backdrop
           if (snap && snap.domain !== 'scheduling') {
-            drawScenarioBackdrop(ctx, snap.scenarioId, mapper);
+            drawScenarioBackdrop(ctx, snap.scenarioId, mapper, theme);
           }
 
           // 3. Phase Curtain Clipped Rendering
           if (snap && snap.graph) {
-            const { graph, classicalSolution, quantumSolution, status, trotterSpread } = snap;
+            const { graph, classicalSolution, quantumSolution, trotterSpread } = snap;
             const ghostsOn = store.showGhosts;
 
             ctx.save();
@@ -361,11 +372,11 @@ export function BlueprintStage() {
             ctx.rect(0, 0, curtainPx, height);
             ctx.clip();
             if (snap.domain === 'routing' && classicalSolution.kind === 'routing') {
-              renderRoutingField(ctx, 'classical', graph, classicalSolution, mapper, status, trotterSpread, false, timeMs);
+              renderRoutingField(ctx, 'classical', graph, classicalSolution, mapper, 0, trotterSpread, false, timeMs, theme);
             } else if (snap.domain === 'warehouse' && classicalSolution.kind === 'warehouse') {
-              renderWarehouseLattice(ctx, 'classical', graph, classicalSolution, mapper, status, false, timeMs);
+              renderWarehouseLattice(ctx, 'classical', graph, classicalSolution, mapper, 0, false, timeMs, theme);
             } else if (snap.domain === 'scheduling' && classicalSolution.kind === 'scheduling') {
-              renderSchedulingResonance(ctx, 'classical', graph, classicalSolution, width, height, mapper, status);
+              renderSchedulingResonance(ctx, 'classical', graph, classicalSolution, width, height, mapper, 0, theme);
             }
             ctx.restore();
 
@@ -374,17 +385,17 @@ export function BlueprintStage() {
             ctx.rect(curtainPx, 0, width - curtainPx, height);
             ctx.clip();
             if (snap.domain === 'routing' && quantumSolution.kind === 'routing') {
-              renderRoutingField(ctx, 'quantum', graph, quantumSolution, mapper, status, trotterSpread, ghostsOn, timeMs);
+              renderRoutingField(ctx, 'quantum', graph, quantumSolution, mapper, blend, trotterSpread, ghostsOn, timeMs, theme);
             } else if (snap.domain === 'warehouse' && quantumSolution.kind === 'warehouse') {
-              renderWarehouseLattice(ctx, 'quantum', graph, quantumSolution, mapper, status, ghostsOn, timeMs);
+              renderWarehouseLattice(ctx, 'quantum', graph, quantumSolution, mapper, blend, ghostsOn, timeMs, theme);
             } else if (snap.domain === 'scheduling' && quantumSolution.kind === 'scheduling') {
-              renderSchedulingResonance(ctx, 'quantum', graph, quantumSolution, width, height, mapper, status);
+              renderSchedulingResonance(ctx, 'quantum', graph, quantumSolution, width, height, mapper, blend, theme);
             }
             ctx.restore();
           }
 
           // 4. Active Disruption Zones
-          drawDisruptions(ctx, store.disruptions, width, height, mapper, timeMs);
+          drawDisruptions(ctx, store.disruptions, width, height, mapper, timeMs, theme);
 
           // 5. Expanding Concentric Chaos Shockwaves (650ms ease-out)
           const now = performance.now();
@@ -397,14 +408,14 @@ export function BlueprintStage() {
               const eased = 1 - Math.pow(1 - progress, 3);
               const sx = mapper.toPxX(sw.wx);
               const sy = mapper.toPxY(sw.wy);
-              const maxR = sw.maxRadius * Math.min(mapper.plotW, mapper.plotH);
+              const maxR = sw.maxRadius * mapper.fitSize;
 
               for (const ringMul of [1.0, 0.62]) {
                 const r = maxR * eased * ringMul;
                 const alpha = Math.max(0, (1 - progress) * 0.75);
                 ctx.beginPath();
                 ctx.arc(sx, sy, r, 0, Math.PI * 2);
-                ctx.strokeStyle = `rgba(255, 59, 0, ${alpha.toFixed(3)})`;
+                ctx.strokeStyle = `rgba(${theme.classicalRgb}, ${alpha.toFixed(3)})`;
                 ctx.lineWidth = 2 * (1 - progress) + 0.5;
                 ctx.stroke();
               }
@@ -415,36 +426,34 @@ export function BlueprintStage() {
           if (store.armedChaosTool && pointerRef.current.inside) {
             const { x: mx, y: my } = pointerRef.current;
             const radNorm = store.armedChaosTool === 'hub_outage' ? 0.07 : 0.11;
-            const radPx = radNorm * Math.min(mapper.plotW, mapper.plotH);
+            const radPx = radNorm * mapper.fitSize;
 
             ctx.save();
             if (snap?.domain === 'scheduling' && snap.graph) {
-              // Highlight Dock lane under cursor
               const dockCount = Math.max(1, snap.graph.docks.length);
-              const padL = mapper.pad + 46;
-              const padR = width - mapper.pad;
-              const padT = mapper.pad + 18;
-              const splitY = padT + (height - padT - mapper.pad) * 0.72;
+              const padL = mapper.frameX + 46;
+              const padR = width - (width < 520 ? 14 : 30);
+              const padT = mapper.frameY + 14;
+              const splitY = padT + (height - padT - mapper.bottomMargin) * 0.72;
               const ganttH = Math.max(80, splitY - padT - 10);
               const laneH = ganttH / dockCount;
               const dockIdx = Math.max(0, Math.min(dockCount - 1, Math.floor(((my - padT) / ganttH) * dockCount)));
-              ctx.fillStyle = 'rgba(255, 59, 0, 0.14)';
+              ctx.fillStyle = `rgba(${theme.classicalRgb}, 0.14)`;
               ctx.fillRect(padL, padT + dockIdx * laneH, padR - padL, laneH);
-              ctx.strokeStyle = COLORS.classical;
+              ctx.strokeStyle = theme.classical;
               ctx.lineWidth = 1.25;
               ctx.strokeRect(padL, padT + dockIdx * laneH, padR - padL, laneH);
             } else {
               ctx.beginPath();
               ctx.arc(mx, my, radPx, 0, Math.PI * 2);
-              ctx.fillStyle = 'rgba(255, 59, 0, 0.08)';
+              ctx.fillStyle = `rgba(${theme.classicalRgb}, 0.08)`;
               ctx.fill();
               ctx.setLineDash([5, 4]);
-              ctx.strokeStyle = COLORS.classical;
+              ctx.strokeStyle = theme.classical;
               ctx.lineWidth = 1.5;
               ctx.stroke();
             }
 
-            // Impact Reticle Label
             const impactText = computeBlastImpactLabel(
               store.armedChaosTool,
               mx,
@@ -458,20 +467,20 @@ export function BlueprintStage() {
             const tw = ctx.measureText(impactText).width + 12;
             const labelX = Math.min(width - tw - 8, Math.max(8, mx - tw / 2));
             const labelY = Math.max(8, my - radPx - 24);
-            ctx.fillStyle = COLORS.inkPrimary;
+            ctx.fillStyle = theme.inkPrimary;
             ctx.fillRect(labelX, labelY, tw, 18);
-            ctx.fillStyle = '#FFFFFF';
+            ctx.fillStyle = theme.canvas;
             ctx.textAlign = 'left';
             ctx.textBaseline = 'middle';
             ctx.fillText(impactText, labelX + 6, labelY + 9);
             ctx.restore();
           }
 
-          // 7. Targeting Crosshair on hovered entity (when not armed)
+          // 7. Targeting Crosshair on hovered entity
           const hovered = hoverRef.current;
           if (hovered && !store.armedChaosTool) {
             ctx.save();
-            ctx.strokeStyle = COLORS.inkPrimary;
+            ctx.strokeStyle = theme.inkPrimary;
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.arc(hovered.px, hovered.py, 8, 0, Math.PI * 2);
@@ -587,24 +596,24 @@ export function BlueprintStage() {
       {/* Full-Bleed HiDPI Canvas */}
       <canvas ref={canvasRef} className="block w-full h-full" />
 
-      {/* Top Curtain Regime Pills + Live H(x) */}
-      <div className="pointer-events-none absolute top-2.5 left-12 right-3 z-20 flex items-start justify-between gap-2">
-        <div className="inline-flex items-center gap-2 rounded-full border border-[var(--accent-classical)]/40 bg-[var(--bg-surface)]/95 px-2.5 py-1 shadow-xs backdrop-blur-[2px]">
-          <span className="h-2 w-2 rounded-full bg-[var(--accent-classical)]" />
-          <span className="font-mono text-[10px] font-semibold tracking-[0.06em] text-[var(--accent-classical)]">
-            CLASSICAL BASELINE
+      {/* Dedicated Top 42px HUD Lane above Coordinate Ruler (zero axis tick overlap) */}
+      <div className="pointer-events-none absolute top-2 left-3 right-3 z-20 flex items-center justify-between gap-2">
+        <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-classical)]/40 bg-[var(--bg-surface)]/90 px-2.5 py-1 shadow-xs backdrop-blur-[4px]">
+          <span className="h-2 w-2 rounded-full bg-[var(--accent-classical)] shrink-0" />
+          <span className="font-mono text-[9px] sm:text-[10px] font-semibold tracking-[0.05em] text-[var(--accent-classical)] whitespace-nowrap">
+            CLASSICAL
           </span>
-          <span className="font-tabular text-[10px] text-[var(--ink-secondary)]">
+          <span className="font-tabular text-[9px] sm:text-[10px] text-[var(--ink-secondary)]">
             H={hudMeta.classicalE}
           </span>
         </div>
 
-        <div className="inline-flex items-center gap-2 rounded-full border border-[var(--accent-quantum)]/40 bg-[var(--bg-surface)]/95 px-2.5 py-1 shadow-xs backdrop-blur-[2px]">
-          <span className="h-2 w-2 rounded-full bg-[var(--accent-quantum)]" />
-          <span className="font-mono text-[10px] font-semibold tracking-[0.06em] text-[var(--accent-quantum)]">
-            QUANTUM-INSPIRED
+        <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-quantum)]/40 bg-[var(--bg-surface)]/90 px-2.5 py-1 shadow-xs backdrop-blur-[4px]">
+          <span className="h-2 w-2 rounded-full bg-[var(--accent-quantum)] shrink-0" />
+          <span className="font-mono text-[9px] sm:text-[10px] font-semibold tracking-[0.05em] text-[var(--accent-quantum)] whitespace-nowrap">
+            QUANTUM
           </span>
-          <span className="font-tabular text-[10px] text-[var(--ink-primary)]">
+          <span className="font-tabular text-[9px] sm:text-[10px] text-[var(--ink-primary)]">
             H={hudMeta.quantumE}
           </span>
         </div>
@@ -612,8 +621,8 @@ export function BlueprintStage() {
 
       {/* Top-Center Floating Armed Chaos Banner */}
       {armedChaosTool && (
-        <div className="pointer-events-none absolute top-11 left-1/2 -translate-x-1/2 z-30 rounded-full border border-[var(--accent-classical)] bg-[var(--ink-primary)] px-3 py-1 shadow-md">
-          <span className="font-mono text-[10px] font-semibold tracking-[0.05em] text-white whitespace-nowrap">
+        <div className="pointer-events-none absolute top-11 left-1/2 -translate-x-1/2 z-30 rounded-full border border-[var(--accent-classical)] bg-[var(--bg-surface)] px-3 py-1 shadow-md">
+          <span className="font-mono text-[10px] font-semibold tracking-[0.05em] text-[var(--accent-classical)] whitespace-nowrap">
             ARMED: {ARMED_TYPE_NAMES[armedChaosTool]} · CLICK CANVAS TO DETONATE · ESC TO CANCEL
           </span>
         </div>
@@ -651,7 +660,7 @@ export function BlueprintStage() {
         style={{ left: `${phaseCurtain}%` }}
         className="absolute top-0 bottom-0 z-30 -translate-x-1/2 flex items-center justify-center w-6 cursor-ew-resize group focus:outline-none"
       >
-        <div className="h-full w-[1.5px] bg-[var(--ink-primary)]/85 group-hover:bg-[var(--accent-quantum)] transition-colors" />
+        <div className="h-full w-[1.5px] bg-[var(--ink-primary)]/80 group-hover:bg-[var(--accent-quantum)] transition-colors" />
         <div className="absolute flex h-9 w-5 items-center justify-center rounded-[4px] border border-[var(--ink-primary)] bg-[var(--bg-surface)] shadow-sm group-hover:border-[var(--accent-quantum)] transition-colors">
           <GripVertical className="h-3.5 w-3.5 text-[var(--ink-primary)]" />
         </div>
@@ -684,8 +693,8 @@ export function BlueprintStage() {
         </div>
       )}
 
-      {/* Bottom-Left Live Coordinate Reticle */}
-      <div className="pointer-events-none absolute bottom-2.5 left-3 z-20 flex items-center gap-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 px-2 py-1 font-tabular text-[10px] text-[var(--ink-secondary)]">
+      {/* Bottom-Left Live Coordinate Reticle (hidden on <480px so quick-controls fit cleanly) */}
+      <div className="pointer-events-none hidden sm:flex absolute bottom-2.5 left-3 z-20 items-center gap-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 px-2 py-1 font-tabular text-[10px] text-[var(--ink-secondary)]">
         <span className="text-[var(--ink-muted)]">XY</span>
         <span>
           {String(coords.x).padStart(4, '0')}·{String(coords.y).padStart(4, '0')}

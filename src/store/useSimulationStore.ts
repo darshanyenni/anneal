@@ -99,7 +99,10 @@ function mapSnapshotToTelemetry(snap: WorkerSnapshot): TelemetrySnapshot {
   };
 }
 
+export type ViewMode = 'hero' | 'simulator';
+
 interface SimulationStore {
+  viewMode: ViewMode;
   domain: OptimizationDomain;
   algorithm: SolverAlgorithm;
   scenario: ScenarioPreset;
@@ -116,6 +119,8 @@ interface SimulationStore {
   showGhosts: boolean;
 
   initEngine: () => void;
+  enterSimulator: (opts?: { domain?: OptimizationDomain; autoChaosDemo?: boolean }) => void;
+  returnToHero: () => void;
   setDomain: (domain: OptimizationDomain) => void;
   setAlgorithm: (algorithm: SolverAlgorithm) => void;
   setScenario: (scenarioId: string) => void;
@@ -155,6 +160,7 @@ const isWideViewport =
   typeof window !== 'undefined' ? window.innerWidth >= 1280 : true;
 
 export const useSimulationStore = create<SimulationStore>((set, get) => ({
+  viewMode: urlHydration ? 'simulator' : 'hero',
   domain: urlHydration?.domain ?? initialScenario.domainFocus,
   algorithm: 'sqa',
   scenario: initialScenario,
@@ -186,15 +192,80 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
         telemetry: mapSnapshotToTelemetry(snap),
       });
     });
-    const { domain, scenario, params, disruptions } = get();
+    const { domain, scenario, params, disruptions, viewMode } = get();
     annealWorkerClient.initScenario(domain, scenario.id, params, disruptions);
-    if (!urlHydration) {
+    if (!urlHydration && viewMode === 'simulator') {
       setTimeout(() => {
         if (get().status === 'idle') {
           annealWorkerClient.start();
         }
       }, 350);
     }
+  },
+
+  enterSimulator: (opts) => {
+    if (!workerInitialized) {
+      get().initEngine();
+    }
+    const targetDomain = opts?.domain;
+    if (opts?.autoChaosDemo) {
+      const deccan = DEMO_SCENARIOS[0];
+      const nextParams: AnnealingParams = {
+        ...get().params,
+        nodeScale: deccan.nodeCount,
+        assetCount: deccan.assetCount,
+      };
+      set({
+        viewMode: 'simulator',
+        scenario: deccan,
+        domain: 'routing',
+        params: nextParams,
+        disruptions: [],
+        armedChaosTool: null,
+        phaseCurtain: 50,
+      });
+      annealWorkerClient.initScenario('routing', deccan.id, nextParams, []);
+      setTimeout(() => {
+        annealWorkerClient.start();
+      }, 150);
+      setTimeout(() => {
+        if (get().viewMode !== 'simulator') return;
+        const floodEvent: DisruptionEvent = {
+          id: `flood_corridor-demo-${Date.now()}`,
+          type: 'flood_corridor',
+          x: 0.44,
+          y: 0.48,
+          radius: 0.11,
+          label: 'FLOOD #1 · ×2.8 COST',
+          timestamp: Date.now(),
+        };
+        set((s) => ({
+          disruptions: [...s.disruptions, floodEvent],
+          status: 'disrupted',
+        }));
+        annealWorkerClient.injectDisruption(floodEvent);
+      }, 1500);
+      return;
+    }
+
+    if (targetDomain && targetDomain !== get().domain) {
+      const { scenario, params, disruptions } = get();
+      set({ viewMode: 'simulator', domain: targetDomain, status: 'idle' });
+      annealWorkerClient.initScenario(targetDomain, scenario.id, params, disruptions);
+    } else {
+      set({ viewMode: 'simulator' });
+    }
+
+    setTimeout(() => {
+      if (get().viewMode === 'simulator' && get().status !== 'annealing') {
+        annealWorkerClient.start();
+      }
+    }, 240);
+  },
+
+  returnToHero: () => {
+    annealWorkerClient.pause();
+    set({ viewMode: 'hero' });
   },
 
   setDomain: (domain) => {
