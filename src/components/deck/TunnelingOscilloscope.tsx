@@ -7,7 +7,11 @@ import { cn } from '@/lib/utils';
 
 type ScopeMode = 'barrier' | 'curve';
 
-export function TunnelingOscilloscope() {
+export function TunnelingOscilloscope({
+  fullWidth = false,
+}: {
+  fullWidth?: boolean;
+}) {
   const [mode, setMode] = useState<ScopeMode>('barrier');
   const [deltaTag, setDeltaTag] = useState<string>('ΔH 0.0%');
   const [gammaTag, setGammaTag] = useState<string>('Γ 2.40');
@@ -204,7 +208,12 @@ export function TunnelingOscilloscope() {
   }, []);
 
   return (
-    <div className="hidden lg:flex flex-col justify-between w-[248px] 2xl:w-[290px] h-[76px] shrink-0 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-recessed)] p-1.5 relative overflow-hidden">
+    <div
+      className={cn(
+        'flex flex-col justify-between h-[76px] shrink-0 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-recessed)] p-1.5 relative overflow-hidden',
+        fullWidth ? 'w-full' : 'w-[276px]'
+      )}
+    >
       <div className="flex items-center justify-between px-0.5 z-10">
         <div className="flex items-center gap-1.5">
           <span className="font-mono text-[9px] font-semibold tracking-[0.06em] text-[var(--ink-secondary)] uppercase">

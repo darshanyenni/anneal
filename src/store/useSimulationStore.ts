@@ -13,10 +13,26 @@ import type {
   WorkerSnapshot,
 } from '@/types/simulation';
 
+export const ANNEAL_SPRING = {
+  type: 'spring' as const,
+  stiffness: 380,
+  damping: 32,
+  mass: 0.85,
+};
+
+export type ActiveOverlay =
+  | 'none'
+  | 'physics'
+  | 'chaos'
+  | 'telemetry'
+  | 'architect'
+  | 'benchmark'
+  | 'export';
+
 export const DEMO_SCENARIOS: ScenarioPreset[] = [
   {
     id: 'deccan-monsoon',
-    name: 'Deccan Monsoon Corridor',
+    name: 'Deccan Monsoon',
     region: 'IN-WEST · 18.52°N 73.85°E',
     nodeCount: 180,
     assetCount: 14,
@@ -25,7 +41,7 @@ export const DEMO_SCENARIOS: ScenarioPreset[] = [
   },
   {
     id: 'rotterdam-ruhr',
-    name: 'Rotterdam–Ruhr Surge',
+    name: 'Rotterdam–Ruhr',
     region: 'EU-NL/DE · 51.92°N 4.47°E',
     nodeCount: 240,
     assetCount: 12,
@@ -34,7 +50,7 @@ export const DEMO_SCENARIOS: ScenarioPreset[] = [
   },
   {
     id: 'tokyo-micro',
-    name: 'Tokyo Micro-Fulfillment',
+    name: 'Tokyo Micro',
     region: 'JP-KANTO · 35.67°N 139.65°E',
     nodeCount: 320,
     assetCount: 18,
@@ -43,7 +59,7 @@ export const DEMO_SCENARIOS: ScenarioPreset[] = [
   },
   {
     id: 'pacific-med-air',
-    name: 'Pacific Med-Air Relief',
+    name: 'Pacific Med-Air',
     region: 'PAC-RIM · 14.59°N 120.98°E',
     nodeCount: 120,
     assetCount: 10,
@@ -103,6 +119,7 @@ export type ViewMode = 'hero' | 'simulator';
 
 interface SimulationStore {
   viewMode: ViewMode;
+  activeOverlay: ActiveOverlay;
   domain: OptimizationDomain;
   algorithm: SolverAlgorithm;
   scenario: ScenarioPreset;
@@ -112,15 +129,17 @@ interface SimulationStore {
   armedChaosTool: ChaosTool | null;
   disruptions: DisruptionEvent[];
   telemetry: TelemetrySnapshot;
-  leftRailOpen: boolean;
-  rightRailOpen: boolean;
   aiModalOpen: boolean;
   benchmarkModalOpen: boolean;
   showGhosts: boolean;
+  oscilloscopePinned: boolean;
 
   initEngine: () => void;
   enterSimulator: (opts?: { domain?: OptimizationDomain; autoChaosDemo?: boolean }) => void;
   returnToHero: () => void;
+  setActiveOverlay: (overlay: ActiveOverlay) => void;
+  toggleOverlay: (overlay: ActiveOverlay) => void;
+  closeOverlays: () => void;
   setDomain: (domain: OptimizationDomain) => void;
   setAlgorithm: (algorithm: SolverAlgorithm) => void;
   setScenario: (scenarioId: string) => void;
@@ -135,11 +154,10 @@ interface SimulationStore {
   pauseAnneal: () => void;
   resetSimulation: () => void;
   stepSimulation: () => void;
-  setLeftRailOpen: (open: boolean) => void;
-  setRightRailOpen: (open: boolean) => void;
   setAiModalOpen: (open: boolean) => void;
   setBenchmarkModalOpen: (open: boolean) => void;
   setShowGhosts: (show: boolean) => void;
+  setOscilloscopePinned: (pinned: boolean) => void;
 }
 
 const CHAOS_PREFIX: Record<ChaosTool, string> = {
@@ -150,17 +168,16 @@ const CHAOS_PREFIX: Record<ChaosTool, string> = {
 };
 
 let workerInitialized = false;
+let scaleDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 const urlHydration = parseStateFromUrl();
 const initialScenario =
   (urlHydration?.scenarioId &&
     DEMO_SCENARIOS.find((s) => s.id === urlHydration.scenarioId)) ||
   DEMO_SCENARIOS[0];
 
-const isWideViewport =
-  typeof window !== 'undefined' ? window.innerWidth >= 1280 : true;
-
 export const useSimulationStore = create<SimulationStore>((set, get) => ({
   viewMode: urlHydration ? 'simulator' : 'hero',
+  activeOverlay: 'none',
   domain: urlHydration?.domain ?? initialScenario.domainFocus,
   algorithm: 'sqa',
   scenario: initialScenario,
@@ -177,11 +194,10 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   armedChaosTool: null,
   disruptions: urlHydration?.disruptions ?? [],
   telemetry: INITIAL_TELEMETRY,
-  leftRailOpen: isWideViewport,
-  rightRailOpen: isWideViewport,
   aiModalOpen: false,
   benchmarkModalOpen: false,
   showGhosts: true,
+  oscilloscopePinned: false,
 
   initEngine: () => {
     if (workerInitialized) return;
@@ -217,6 +233,9 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       };
       set({
         viewMode: 'simulator',
+        activeOverlay: 'none',
+        aiModalOpen: false,
+        benchmarkModalOpen: false,
         scenario: deccan,
         domain: 'routing',
         params: nextParams,
@@ -250,10 +269,22 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
 
     if (targetDomain && targetDomain !== get().domain) {
       const { scenario, params, disruptions } = get();
-      set({ viewMode: 'simulator', domain: targetDomain, status: 'idle' });
+      set({
+        viewMode: 'simulator',
+        activeOverlay: 'none',
+        aiModalOpen: false,
+        benchmarkModalOpen: false,
+        domain: targetDomain,
+        status: 'idle',
+      });
       annealWorkerClient.initScenario(targetDomain, scenario.id, params, disruptions);
     } else {
-      set({ viewMode: 'simulator' });
+      set({
+        viewMode: 'simulator',
+        activeOverlay: 'none',
+        aiModalOpen: false,
+        benchmarkModalOpen: false,
+      });
     }
 
     setTimeout(() => {
@@ -265,10 +296,38 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
 
   returnToHero: () => {
     annealWorkerClient.pause();
-    set({ viewMode: 'hero' });
+    set({
+      viewMode: 'hero',
+      activeOverlay: 'none',
+      aiModalOpen: false,
+      benchmarkModalOpen: false,
+    });
   },
 
+  setActiveOverlay: (overlay) =>
+    set({
+      activeOverlay: overlay,
+      aiModalOpen: overlay === 'architect',
+      benchmarkModalOpen: overlay === 'benchmark',
+    }),
+
+  toggleOverlay: (overlay) => {
+    const next = get().activeOverlay === overlay ? 'none' : overlay;
+    get().setActiveOverlay(next);
+  },
+
+  closeOverlays: () =>
+    set({
+      activeOverlay: 'none',
+      aiModalOpen: false,
+      benchmarkModalOpen: false,
+    }),
+
   setDomain: (domain) => {
+    if (scaleDebounceTimer) {
+      clearTimeout(scaleDebounceTimer);
+      scaleDebounceTimer = null;
+    }
     const { scenario, params, disruptions } = get();
     set({ domain, status: 'idle' });
     annealWorkerClient.initScenario(domain, scenario.id, params, disruptions);
@@ -277,6 +336,10 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   setAlgorithm: (algorithm) => set({ algorithm }),
 
   setScenario: (scenarioId) => {
+    if (scaleDebounceTimer) {
+      clearTimeout(scaleDebounceTimer);
+      scaleDebounceTimer = null;
+    }
     const found = DEMO_SCENARIOS.find((s) => s.id === scenarioId);
     if (!found) return;
     const nextParams: AnnealingParams = {
@@ -300,8 +363,11 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     const next = { ...prev, ...patch };
     set({ params: next });
     if (patch.nodeScale !== undefined || patch.assetCount !== undefined) {
-      const { domain, scenario, disruptions } = get();
-      annealWorkerClient.initScenario(domain, scenario.id, next, disruptions);
+      if (scaleDebounceTimer) clearTimeout(scaleDebounceTimer);
+      scaleDebounceTimer = setTimeout(() => {
+        const { domain, scenario, params, disruptions } = get();
+        annealWorkerClient.initScenario(domain, scenario.id, params, disruptions);
+      }, 120);
     } else {
       annealWorkerClient.updateParams(patch);
     }
@@ -316,6 +382,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     set((state) => ({
       armedChaosTool:
         tool === null ? null : state.armedChaosTool === tool ? null : tool,
+      activeOverlay: tool ? 'none' : state.activeOverlay,
     })),
 
   detonateChaos: (x, y) => {
@@ -381,9 +448,10 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     annealWorkerClient.step(10);
   },
 
-  setLeftRailOpen: (leftRailOpen) => set({ leftRailOpen }),
-  setRightRailOpen: (rightRailOpen) => set({ rightRailOpen }),
-  setAiModalOpen: (aiModalOpen) => set({ aiModalOpen }),
-  setBenchmarkModalOpen: (benchmarkModalOpen) => set({ benchmarkModalOpen }),
+  setAiModalOpen: (open) =>
+    get().setActiveOverlay(open ? 'architect' : 'none'),
+  setBenchmarkModalOpen: (open) =>
+    get().setActiveOverlay(open ? 'benchmark' : 'none'),
   setShowGhosts: (showGhosts) => set({ showGhosts }),
+  setOscilloscopePinned: (oscilloscopePinned) => set({ oscilloscopePinned }),
 }));

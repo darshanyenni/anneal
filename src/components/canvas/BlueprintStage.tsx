@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, GripVertical } from 'lucide-react';
+import { GripVertical } from 'lucide-react';
 import {
   createViewportMapper,
   drawDisruptions,
@@ -33,11 +33,11 @@ interface Shockwave {
   maxRadius: number;
 }
 
-const ARMED_TYPE_NAMES: Record<ChaosTool, string> = {
-  flood_corridor: 'FLOOD CORRIDOR',
-  hub_outage: 'HUB OUTAGE',
-  demand_spike: '3x DEMAND SPIKE',
-  dock_strike: 'DOCK STRIKE',
+const ARMED_SHORT_NAMES: Record<ChaosTool, string> = {
+  flood_corridor: 'FLOOD',
+  hub_outage: 'OUTAGE',
+  demand_spike: 'SPIKE',
+  dock_strike: 'STRIKE',
 };
 
 function computeBlastImpactLabel(
@@ -103,7 +103,7 @@ function findHoverTarget(
   if (!snap || !snap.graph) return null;
   const mapper = createViewportMapper(width, height);
   const { graph, classicalSolution, quantumSolution } = snap;
-  const hitRadius = 14;
+  const hitRadius = 16;
 
   if (
     snap.domain === 'routing' &&
@@ -160,7 +160,7 @@ function findHoverTarget(
       const hub = graph.candidateHubs[h];
       const hx = mapper.toPxX(hub.x);
       const hy = mapper.toPxY(hub.y);
-      if (Math.hypot(px - hx, py - hy) < 16) {
+      if (Math.hypot(px - hx, py - hy) < 18) {
         const cActive = classicalSolution.activeHubIds.includes(h);
         const qActive = quantumSolution.activeHubIds.includes(h);
         const cPct = cActive
@@ -182,7 +182,7 @@ function findHoverTarget(
       const nd = graph.nodes[i];
       const nx = mapper.toPxX(nd.x);
       const ny = mapper.toPxY(nd.y);
-      if (Math.hypot(px - nx, py - ny) < 12) {
+      if (Math.hypot(px - nx, py - ny) < 14) {
         const cHub = classicalSolution.assignments[i] ?? 0;
         const qHub = quantumSolution.assignments[i] ?? 0;
         return {
@@ -254,39 +254,22 @@ export function BlueprintStage() {
   });
   const hoverRef = useRef<HoverInspection | null>(null);
   const shockwavesRef = useRef<Shockwave[]>([]);
-  const animCurtainTargetRef = useRef<number | null>(null);
   const convergeBlendRef = useRef<number>(0);
 
-  const [coords, setCoords] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isDraggingCurtain, setIsDraggingCurtain] = useState(false);
   const [hoverInfo, setHoverInfo] = useState<HoverInspection | null>(null);
   const [hudMeta, setHudMeta] = useState<{
     classicalE: string;
     quantumE: string;
-    iter: number;
-  }>({ classicalE: '—', quantumE: '—', iter: 0 });
+  }>({ classicalE: '—', quantumE: '—' });
 
   const {
-    scenario,
-    params,
     phaseCurtain,
     setPhaseCurtain,
     armedChaosTool,
     toggleChaosTool,
     detonateChaos,
-    showGhosts,
-    setShowGhosts,
-    domain,
   } = useSimulationStore();
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && useSimulationStore.getState().armedChaosTool) {
-        toggleChaosTool(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [toggleChaosTool]);
 
   useEffect(() => {
     const el = stageRef.current;
@@ -306,9 +289,8 @@ export function BlueprintStage() {
   useEffect(() => {
     const syncHud = (snap: WorkerSnapshot) => {
       setHudMeta({
-        classicalE: snap.classicalEnergy.toFixed(1),
-        quantumE: snap.quantumEnergy.toFixed(1),
-        iter: snap.iteration,
+        classicalE: snap.classicalEnergy.toFixed(0),
+        quantumE: snap.quantumEnergy.toFixed(0),
       });
     };
     const latest = annealWorkerClient.getLatestSnapshot();
@@ -332,17 +314,7 @@ export function BlueprintStage() {
           const theme = getCanvasTheme(isDark);
           const store = useSimulationStore.getState();
 
-          if (animCurtainTargetRef.current !== null) {
-            const diff = animCurtainTargetRef.current - store.phaseCurtain;
-            if (Math.abs(diff) < 0.3) {
-              store.setPhaseCurtain(animCurtainTargetRef.current);
-              animCurtainTargetRef.current = null;
-            } else {
-              store.setPhaseCurtain(store.phaseCurtain + diff * 0.22);
-            }
-          }
-
-          const currentCurtain = useSimulationStore.getState().phaseCurtain;
+          const currentCurtain = store.phaseCurtain;
           const curtainPx = (currentCurtain / 100) * width;
           const mapper = createViewportMapper(width, height);
           const snap = annealWorkerClient.getLatestSnapshot();
@@ -353,7 +325,7 @@ export function BlueprintStage() {
             (targetBlend - convergeBlendRef.current) * 0.08;
           const blend = convergeBlendRef.current;
 
-          // 1. Drafting grid + architectural rulers (omit spatial rulers in scheduling mode)
+          // 1. Drafting grid + architectural rulers
           const showRulers = !snap || snap.domain !== 'scheduling';
           drawDraftingGridAndRulers(ctx, width, height, mapper, theme, showRulers);
 
@@ -476,7 +448,7 @@ export function BlueprintStage() {
             ctx.restore();
           }
 
-          // 7. Targeting Crosshair on hovered entity
+          // 7. Targeting Crosshair on hovered/tapped entity
           const hovered = hoverRef.current;
           if (hovered && !store.armedChaosTool) {
             ctx.save();
@@ -506,7 +478,6 @@ export function BlueprintStage() {
     if (!el) return;
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0) return;
-    animCurtainTargetRef.current = null;
     const pct = ((clientX - rect.left) / rect.width) * 100;
     setPhaseCurtain(pct);
   };
@@ -519,10 +490,6 @@ export function BlueprintStage() {
     const py = e.clientY - rect.top;
 
     pointerRef.current = { x: px, y: py, inside: true };
-    setCoords({
-      x: Math.max(0, Math.round(px)),
-      y: Math.max(0, Math.round(py)),
-    });
 
     if (draggingRef.current) {
       updateCurtainFromClientX(e.clientX);
@@ -531,9 +498,7 @@ export function BlueprintStage() {
       return;
     }
 
-    if (armedChaosTool) {
-      hoverRef.current = null;
-      setHoverInfo(null);
+    if (armedChaosTool || e.pointerType === 'touch') {
       return;
     }
 
@@ -549,30 +514,53 @@ export function BlueprintStage() {
   };
 
   const handleStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!armedChaosTool || draggingRef.current) return;
+    if (draggingRef.current) return;
     const el = stageRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
-    const mapper = createViewportMapper(rect.width, rect.height);
-    const wx = Math.max(0.05, Math.min(0.95, mapper.toWorldX(px)));
-    const wy = Math.max(0.05, Math.min(0.95, mapper.toWorldY(py)));
 
-    shockwavesRef.current.push({
-      id: `sw-${Date.now()}`,
-      wx,
-      wy,
-      createdAt: performance.now(),
-      maxRadius: armedChaosTool === 'hub_outage' ? 0.14 : 0.2,
-    });
+    if (armedChaosTool) {
+      const mapper = createViewportMapper(rect.width, rect.height);
+      const wx = Math.max(0.05, Math.min(0.95, mapper.toWorldX(px)));
+      const wy = Math.max(0.05, Math.min(0.95, mapper.toWorldY(py)));
 
-    detonateChaos(wx, wy);
+      shockwavesRef.current.push({
+        id: `sw-${Date.now()}`,
+        wx,
+        wy,
+        createdAt: performance.now(),
+        maxRadius: armedChaosTool === 'hub_outage' ? 0.14 : 0.2,
+      });
+
+      detonateChaos(wx, wy);
+      return;
+    }
+
+    // Tap inspection for touch / click when not armed
+    const hit = findHoverTarget(
+      px,
+      py,
+      rect.width,
+      rect.height,
+      annealWorkerClient.getLatestSnapshot()
+    );
+    hoverRef.current = hit;
+    setHoverInfo(hit);
   };
 
-  const snapCurtain = (targetPct: number) => {
-    animCurtainTargetRef.current = targetPct;
-  };
+  // Clamped tooltip position inside stage bounds
+  const cardW = 202;
+  const cardH = 68;
+  const stageW = sizeRef.current.width;
+  const stageH = sizeRef.current.height;
+  const tooltipLeft = hoverInfo
+    ? Math.max(12, Math.min(hoverInfo.px + 14, stageW - cardW - 12))
+    : 12;
+  const tooltipTop = hoverInfo
+    ? Math.max(52, Math.min(hoverInfo.py + 14, stageH - cardH - 110))
+    : 52;
 
   return (
     <main
@@ -580,9 +568,11 @@ export function BlueprintStage() {
       onPointerMove={handlePointerMove}
       onPointerUp={() => {
         draggingRef.current = false;
+        setIsDraggingCurtain(false);
       }}
       onPointerLeave={() => {
         draggingRef.current = false;
+        setIsDraggingCurtain(false);
         pointerRef.current.inside = false;
         hoverRef.current = null;
         setHoverInfo(null);
@@ -596,11 +586,11 @@ export function BlueprintStage() {
       {/* Full-Bleed HiDPI Canvas */}
       <canvas ref={canvasRef} className="block w-full h-full" />
 
-      {/* Dedicated Top 42px HUD Lane above Coordinate Ruler (zero axis tick overlap) */}
-      <div className="pointer-events-none absolute top-2 left-3 right-3 z-20 flex items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-classical)]/40 bg-[var(--bg-surface)]/90 px-2.5 py-1 shadow-xs backdrop-blur-[4px]">
+      {/* Clean Top Regime Pills (inside 56px top clearance lane) */}
+      <div className="pointer-events-none absolute top-2.5 left-3 right-3 z-20 flex items-center justify-between gap-2">
+        <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-classical)]/35 bg-[var(--bg-surface)]/82 px-2.5 py-1 shadow-xs backdrop-blur-md">
           <span className="h-2 w-2 rounded-full bg-[var(--accent-classical)] shrink-0" />
-          <span className="font-mono text-[9px] sm:text-[10px] font-semibold tracking-[0.05em] text-[var(--accent-classical)] whitespace-nowrap">
+          <span className="font-mono text-[9px] sm:text-[10px] font-semibold tracking-[0.04em] text-[var(--accent-classical)] whitespace-nowrap">
             CLASSICAL
           </span>
           <span className="font-tabular text-[9px] sm:text-[10px] text-[var(--ink-secondary)]">
@@ -608,9 +598,9 @@ export function BlueprintStage() {
           </span>
         </div>
 
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-quantum)]/40 bg-[var(--bg-surface)]/90 px-2.5 py-1 shadow-xs backdrop-blur-[4px]">
+        <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-quantum)]/35 bg-[var(--bg-surface)]/82 px-2.5 py-1 shadow-xs backdrop-blur-md">
           <span className="h-2 w-2 rounded-full bg-[var(--accent-quantum)] shrink-0" />
-          <span className="font-mono text-[9px] sm:text-[10px] font-semibold tracking-[0.05em] text-[var(--accent-quantum)] whitespace-nowrap">
+          <span className="font-mono text-[9px] sm:text-[10px] font-semibold tracking-[0.04em] text-[var(--accent-quantum)] whitespace-nowrap">
             QUANTUM
           </span>
           <span className="font-tabular text-[9px] sm:text-[10px] text-[var(--ink-primary)]">
@@ -619,16 +609,26 @@ export function BlueprintStage() {
         </div>
       </div>
 
-      {/* Top-Center Floating Armed Chaos Banner */}
+      {/* Slim Non-Blocking Armed Chaos Pill */}
       {armedChaosTool && (
-        <div className="pointer-events-none absolute top-11 left-1/2 -translate-x-1/2 z-30 rounded-full border border-[var(--accent-classical)] bg-[var(--bg-surface)] px-3 py-1 shadow-md">
-          <span className="font-mono text-[10px] font-semibold tracking-[0.05em] text-[var(--accent-classical)] whitespace-nowrap">
-            ARMED: {ARMED_TYPE_NAMES[armedChaosTool]} · CLICK CANVAS TO DETONATE · ESC TO CANCEL
+        <div className="absolute top-11 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-2 rounded-full border border-[var(--accent-classical)] bg-[var(--bg-surface)]/95 px-3 py-1 shadow-md backdrop-blur-md">
+          <span className="font-mono text-[10px] font-semibold tracking-[0.04em] text-[var(--accent-classical)] whitespace-nowrap">
+            TAP MAP TO DROP [{ARMED_SHORT_NAMES[armedChaosTool]}]
           </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleChaosTool(null);
+            }}
+            className="font-mono text-[10px] font-bold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] underline cursor-pointer"
+          >
+            CANCEL
+          </button>
         </div>
       )}
 
-      {/* Draggable Vertical Phase Curtain Handle */}
+      {/* Butter-Smooth Touch & Pointer Phase Curtain Handle (48px hit target, touch-action: none) */}
       <div
         role="slider"
         aria-label="Phase Curtain Comparison Slider"
@@ -643,7 +643,7 @@ export function BlueprintStage() {
         onPointerDown={(e) => {
           e.stopPropagation();
           draggingRef.current = true;
-          animCurtainTargetRef.current = null;
+          setIsDraggingCurtain(true);
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
         onPointerMove={(e) => {
@@ -653,33 +653,34 @@ export function BlueprintStage() {
         }}
         onPointerUp={(e) => {
           draggingRef.current = false;
+          setIsDraggingCurtain(false);
           if (e.currentTarget.hasPointerCapture(e.pointerId)) {
             e.currentTarget.releasePointerCapture(e.pointerId);
           }
         }}
-        style={{ left: `${phaseCurtain}%` }}
-        className="absolute top-0 bottom-0 z-30 -translate-x-1/2 flex items-center justify-center w-6 cursor-ew-resize group focus:outline-none"
+        onPointerCancel={() => {
+          draggingRef.current = false;
+          setIsDraggingCurtain(false);
+        }}
+        style={{ left: `${phaseCurtain}%`, touchAction: 'none' }}
+        className="absolute top-0 bottom-0 z-25 -translate-x-1/2 flex items-center justify-center w-12 cursor-ew-resize group focus:outline-none touch-none select-none"
       >
-        <div className="h-full w-[1.5px] bg-[var(--ink-primary)]/80 group-hover:bg-[var(--accent-quantum)] transition-colors" />
-        <div className="absolute flex h-9 w-5 items-center justify-center rounded-[4px] border border-[var(--ink-primary)] bg-[var(--bg-surface)] shadow-sm group-hover:border-[var(--accent-quantum)] transition-colors">
+        <div className="h-full w-[1.5px] bg-[var(--ink-primary)]/70 group-hover:bg-[var(--accent-quantum)] transition-colors" />
+        <div
+          className={cn(
+            'absolute flex h-10 w-6 items-center justify-center rounded-full border border-[var(--ink-primary)]/80 bg-[var(--bg-surface)]/95 shadow-md backdrop-blur-sm transition-transform duration-150 group-hover:border-[var(--accent-quantum)]',
+            isDraggingCurtain && 'scale-[1.08] border-[var(--accent-quantum)]'
+          )}
+        >
           <GripVertical className="h-3.5 w-3.5 text-[var(--ink-primary)]" />
         </div>
       </div>
 
-      {/* Hover Reticle Inspector Floating Card */}
+      {/* Clamped Hover / Tap Reticle Inspector Floating Card */}
       {hoverInfo && !armedChaosTool && (
         <div
-          style={{
-            left:
-              hoverInfo.px > sizeRef.current.width - 230
-                ? hoverInfo.px - 216
-                : hoverInfo.px + 14,
-            top:
-              hoverInfo.py > sizeRef.current.height - 95
-                ? hoverInfo.py - 78
-                : hoverInfo.py + 14,
-          }}
-          className="pointer-events-none absolute z-40 w-[202px] rounded-[5px] border border-[var(--ink-primary)] bg-[var(--bg-surface)]/95 p-2 shadow-sm backdrop-blur-[2px]"
+          style={{ left: tooltipLeft, top: tooltipTop }}
+          className="pointer-events-none absolute z-35 w-[202px] rounded-lg border border-[var(--ink-primary)]/80 bg-[var(--bg-surface)]/95 p-2 shadow-lg backdrop-blur-md"
         >
           <div className="font-mono text-[10px] font-semibold text-[var(--ink-primary)] truncate">
             {hoverInfo.title}
@@ -692,68 +693,6 @@ export function BlueprintStage() {
           </div>
         </div>
       )}
-
-      {/* Bottom-Left Live Coordinate Reticle (hidden on <480px so quick-controls fit cleanly) */}
-      <div className="pointer-events-none hidden sm:flex absolute bottom-2.5 left-3 z-20 items-center gap-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 px-2 py-1 font-tabular text-[10px] text-[var(--ink-secondary)]">
-        <span className="text-[var(--ink-muted)]">XY</span>
-        <span>
-          {String(coords.x).padStart(4, '0')}·{String(coords.y).padStart(4, '0')}
-        </span>
-        <span className="text-[var(--border-hairline)]">|</span>
-        <span className="text-[var(--ink-muted)]">{Math.round(phaseCurtain)}%</span>
-        <span className="hidden 2xl:inline text-[var(--border-hairline)]">|</span>
-        <span className="hidden 2xl:inline text-[var(--ink-muted)]">
-          {scenario.name.split(' ')[0].toUpperCase()} {params.nodeScale}N
-        </span>
-      </div>
-
-      {/* Bottom-Right Floating Stage Quick-Controls */}
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="absolute bottom-2.5 right-3 z-30 flex items-center gap-1.5"
-      >
-        {domain !== 'scheduling' && (
-          <button
-            type="button"
-            onClick={() => setShowGhosts(!showGhosts)}
-            className={cn(
-              'inline-flex items-center gap-1 rounded-[4px] border px-2 py-1 font-mono text-[10px] font-medium transition-colors cursor-pointer',
-              showGhosts
-                ? 'border-[var(--accent-quantum)]/50 bg-[var(--bg-surface)] text-[var(--accent-quantum)]'
-                : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-muted)]'
-            )}
-            title="Toggle Trotter Superposition Trails"
-          >
-            {showGhosts ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
-            <span>GHOSTS (M)</span>
-          </button>
-        )}
-
-        <div className="inline-flex items-center rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0.5 shadow-xs">
-          {[
-            { label: 'CLASSICAL', pct: 95 },
-            { label: 'SPLIT', pct: 50 },
-            { label: 'QUANTUM', pct: 5 },
-          ].map((preset) => {
-            const active = Math.abs(phaseCurtain - preset.pct) < 4;
-            return (
-              <button
-                key={preset.label}
-                type="button"
-                onClick={() => snapCurtain(preset.pct)}
-                className={cn(
-                  'rounded-[3px] px-2 py-0.5 font-mono text-[9px] font-semibold transition-colors cursor-pointer',
-                  active
-                    ? 'bg-[var(--bg-recessed)] text-[var(--ink-primary)]'
-                    : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
-                )}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
     </main>
   );
 }

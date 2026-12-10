@@ -133,13 +133,15 @@ export function setupHiDpiCanvas(
  */
 export function createViewportMapper(
   width: number,
-  height: number
+  height: number,
+  topInset = 56,
+  bottomInset = 98
 ): ViewportMapper {
   const isCompact = width < 520;
   const pad = isCompact ? 34 : 44;
   const rightPad = isCompact ? 16 : 36;
-  const topMargin = 58;
-  const bottomMargin = 48;
+  const topMargin = topInset;
+  const bottomMargin = bottomInset;
 
   const frameX = pad;
   const frameY = topMargin;

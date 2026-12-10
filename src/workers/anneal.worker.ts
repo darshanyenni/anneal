@@ -27,6 +27,7 @@ import type {
   WorkerSnapshot,
 } from '@/types/simulation';
 
+let epoch = 0;
 let domain: OptimizationDomain = 'routing';
 let scenarioId = 'deccan-monsoon';
 let params: AnnealingParams = {
@@ -157,6 +158,7 @@ function emitSnapshot() {
   }
 
   const snapshot: WorkerSnapshot = {
+    epoch,
     domain,
     scenarioId,
     graph,
@@ -195,12 +197,14 @@ function stopLoop() {
 }
 
 function initScenario(
+  nextEpoch: number,
   nextDomain: OptimizationDomain,
   nextScenarioId: string,
   nextParams: AnnealingParams,
   nextDisruptions: DisruptionEvent[]
 ) {
   stopLoop();
+  epoch = nextEpoch;
   domain = nextDomain;
   scenarioId = nextScenarioId;
   params = { ...nextParams };
@@ -456,6 +460,7 @@ self.onmessage = (e: MessageEvent<WorkerCommand>) => {
     switch (cmd.type) {
       case 'INIT_SCENARIO':
         initScenario(
+          cmd.payload.epoch,
           cmd.payload.domain,
           cmd.payload.scenarioId,
           cmd.payload.params,
@@ -501,7 +506,7 @@ self.onmessage = (e: MessageEvent<WorkerCommand>) => {
       }
 
       case 'RESET':
-        initScenario(domain, scenarioId, params, []);
+        initScenario(epoch, domain, scenarioId, params, []);
         break;
 
       case 'UPDATE_PARAMS': {

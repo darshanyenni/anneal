@@ -173,6 +173,7 @@ export interface ShockRecoveryMetrics {
 }
 
 export interface WorkerSnapshot {
+  epoch: number;
   domain: OptimizationDomain;
   scenarioId: string;
   graph: ScenarioGraph;
@@ -209,6 +210,7 @@ export type WorkerCommand =
   | {
       type: 'INIT_SCENARIO';
       payload: {
+        epoch: number;
         domain: OptimizationDomain;
         scenarioId: string;
         params: AnnealingParams;

@@ -32,7 +32,7 @@ import {
   type RouterResponse,
   type RouterTelemetry,
 } from '@/services/routingConfig';
-import { DEMO_SCENARIOS, useSimulationStore } from '@/store/useSimulationStore';
+import { ANNEAL_SPRING, DEMO_SCENARIOS, useSimulationStore } from '@/store/useSimulationStore';
 import type { DisruptionEvent, WorkerSnapshot } from '@/types/simulation';
 import { cn } from '@/lib/utils';
 
@@ -206,9 +206,9 @@ export function HamiltonianArchitectDrawer() {
           initial={{ x: 440 }}
           animate={{ x: 0 }}
           exit={{ x: 440 }}
-          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+          transition={ANNEAL_SPRING}
           aria-label="Hamiltonian Architect Drawer"
-          className="fixed top-[52px] right-0 bottom-0 w-[430px] max-w-[100vw] border-l border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-xl z-40 flex flex-col select-none"
+          className="fixed top-[52px] right-0 bottom-0 w-[430px] max-w-[100vw] border-l border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur-xl shadow-2xl z-50 flex flex-col select-none"
         >
           {/* Drawer Header */}
           <div className="px-3.5 py-2.5 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2">

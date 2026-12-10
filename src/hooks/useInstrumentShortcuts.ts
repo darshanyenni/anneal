@@ -35,10 +35,8 @@ export function useInstrumentShortcuts() {
       if (e.key === 'Escape') {
         if (state.armedChaosTool) {
           state.toggleChaosTool(null);
-        } else if (state.aiModalOpen) {
-          state.setAiModalOpen(false);
-        } else if (state.benchmarkModalOpen) {
-          state.setBenchmarkModalOpen(false);
+        } else if (state.activeOverlay !== 'none') {
+          state.closeOverlays();
         }
         return;
       }

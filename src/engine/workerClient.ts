@@ -15,6 +15,7 @@ class AnnealWorkerClient {
   private snapshotListeners = new Set<SnapshotListener>();
   private errorListeners = new Set<ErrorListener>();
   private latestSnapshot: WorkerSnapshot | null = null;
+  private currentEpoch = 0;
 
   private ensureWorker(): Worker {
     if (!this.worker) {
@@ -25,6 +26,10 @@ class AnnealWorkerClient {
       this.worker.onmessage = (e: MessageEvent<WorkerEvent>) => {
         const msg = e.data;
         if (msg.type === 'SNAPSHOT') {
+          // Discard stale snapshots from superseded scenario epochs
+          if (msg.payload.epoch < this.currentEpoch) {
+            return;
+          }
           this.latestSnapshot = msg.payload;
           for (const listener of this.snapshotListeners) {
             listener(msg.payload);
@@ -65,11 +70,19 @@ class AnnealWorkerClient {
     scenarioId: string,
     params: AnnealingParams,
     disruptions: DisruptionEvent[]
-  ) {
+  ): number {
+    this.currentEpoch += 1;
     this.post({
       type: 'INIT_SCENARIO',
-      payload: { domain, scenarioId, params, disruptions },
+      payload: {
+        epoch: this.currentEpoch,
+        domain,
+        scenarioId,
+        params,
+        disruptions,
+      },
     });
+    return this.currentEpoch;
   }
 
   start() {

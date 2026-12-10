@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion';
+import { ANNEAL_SPRING } from '@/store/useSimulationStore';
 import type { OptimizationDomain } from '@/types/simulation';
 import { cn } from '@/lib/utils';
 
@@ -6,25 +7,36 @@ interface DomainTabItem {
   id: OptimizationDomain;
   code: string;
   label: string;
+  mobileLabel: string;
 }
 
 const DOMAIN_TABS: DomainTabItem[] = [
-  { id: 'routing', code: '01', label: 'ROUTE FIELD' },
-  { id: 'warehouse', code: '02', label: 'HUB LATTICE' },
-  { id: 'scheduling', code: '03', label: 'WAVE SCHEDULE' },
+  { id: 'routing', code: '01', label: 'Route', mobileLabel: '01 Route' },
+  { id: 'warehouse', code: '02', label: 'Hubs', mobileLabel: '02 Hubs' },
+  { id: 'scheduling', code: '03', label: 'Schedule', mobileLabel: '03 Schedule' },
 ];
 
 interface SlidingDomainTabsProps {
   value: OptimizationDomain;
   onChange: (domain: OptimizationDomain) => void;
+  fullWidth?: boolean;
+  layoutId?: string;
 }
 
-export function SlidingDomainTabs({ value, onChange }: SlidingDomainTabsProps) {
+export function SlidingDomainTabs({
+  value,
+  onChange,
+  fullWidth = false,
+  layoutId = 'domain-tab-pill',
+}: SlidingDomainTabsProps) {
   return (
     <div
       role="tablist"
       aria-label="Optimization Domain"
-      className="relative inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-recessed)] p-0.5"
+      className={cn(
+        'relative items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-recessed)]/90 p-0.5',
+        fullWidth ? 'grid grid-cols-3 w-full' : 'inline-flex'
+      )}
     >
       {DOMAIN_TABS.map((tab) => {
         const active = value === tab.id;
@@ -36,28 +48,32 @@ export function SlidingDomainTabs({ value, onChange }: SlidingDomainTabsProps) {
             type="button"
             onClick={() => onChange(tab.id)}
             className={cn(
-              'relative z-10 flex items-center gap-1 2xl:gap-1.5 rounded-[4px] px-2 2xl:px-2.5 py-1 text-[10px] 2xl:text-[11px] font-medium tracking-[0.03em] 2xl:tracking-[0.04em] transition-colors select-none cursor-pointer whitespace-nowrap',
+              'relative z-10 flex items-center justify-center gap-1.5 rounded-[6px] font-mono font-medium transition-colors select-none cursor-pointer whitespace-nowrap',
+              fullWidth
+                ? 'h-8 px-2 text-[11px]'
+                : 'px-3 py-1.5 text-[11px]',
               active
-                ? 'text-[var(--ink-primary)]'
+                ? 'text-[var(--ink-primary)] font-semibold'
                 : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
             )}
           >
             {active && (
               <motion.span
-                layoutId="domain-tab-pill"
-                transition={{
-                  type: 'spring',
-                  stiffness: 420,
-                  damping: 32,
-                  mass: 0.8,
-                }}
-                className="absolute inset-0 -z-10 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[0_1px_2px_rgba(17,19,21,0.06)]"
+                layoutId={layoutId}
+                transition={ANNEAL_SPRING}
+                className="absolute inset-0 -z-10 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-xs"
               />
             )}
-            <span className="font-tabular text-[10px] text-[var(--ink-muted)]">
-              {tab.code}
-            </span>
-            <span className="font-mono">{tab.label}</span>
+            {fullWidth ? (
+              <span>{tab.mobileLabel}</span>
+            ) : (
+              <>
+                <span className="font-tabular text-[10px] text-[var(--ink-muted)]">
+                  {tab.code}
+                </span>
+                <span>{tab.label}</span>
+              </>
+            )}
           </button>
         );
       })}

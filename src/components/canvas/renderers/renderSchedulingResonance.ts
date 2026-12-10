@@ -167,7 +167,9 @@ export function renderSchedulingResonance(
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.fillText(
-    'SIMULATED BIFURCATION PHASE SPACE · xᵢ(t) ∈ [-1, +1]',
+    width < 480
+      ? 'bSB PHASE SPACE · xᵢ(t) ∈ [-1, +1]'
+      : 'SIMULATED BIFURCATION PHASE SPACE · xᵢ(t) ∈ [-1, +1]',
     padL + 6,
     stripY + 4
   );
