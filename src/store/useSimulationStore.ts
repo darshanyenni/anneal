@@ -116,9 +116,17 @@ function mapSnapshotToTelemetry(snap: WorkerSnapshot): TelemetrySnapshot {
 }
 
 export type ViewMode = 'hero' | 'simulator';
+export type EmployeeSection =
+  | 'overview'
+  | 'routing'
+  | 'warehouse'
+  | 'scheduling'
+  | 'fleet';
 
 interface SimulationStore {
   viewMode: ViewMode;
+  activeSection: EmployeeSection;
+  sidebarOpen: boolean;
   activeOverlay: ActiveOverlay;
   domain: OptimizationDomain;
   algorithm: SolverAlgorithm;
@@ -158,6 +166,8 @@ interface SimulationStore {
   setBenchmarkModalOpen: (open: boolean) => void;
   setShowGhosts: (show: boolean) => void;
   setOscilloscopePinned: (pinned: boolean) => void;
+  setActiveSection: (section: EmployeeSection) => void;
+  setSidebarOpen: (open: boolean) => void;
 }
 
 const CHAOS_PREFIX: Record<ChaosTool, string> = {
@@ -175,8 +185,13 @@ const initialScenario =
     DEMO_SCENARIOS.find((s) => s.id === urlHydration.scenarioId)) ||
   DEMO_SCENARIOS[0];
 
+const isWideNav =
+  typeof window !== 'undefined' ? window.innerWidth >= 1024 : true;
+
 export const useSimulationStore = create<SimulationStore>((set, get) => ({
-  viewMode: urlHydration ? 'simulator' : 'hero',
+  viewMode: 'simulator',
+  activeSection: urlHydration?.domain ? urlHydration.domain : 'overview',
+  sidebarOpen: isWideNav,
   activeOverlay: 'none',
   domain: urlHydration?.domain ?? initialScenario.domainFocus,
   algorithm: 'sqa',
@@ -329,7 +344,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       scaleDebounceTimer = null;
     }
     const { scenario, params, disruptions } = get();
-    set({ domain, status: 'idle' });
+    set({ domain, activeSection: domain, status: 'idle' });
     annealWorkerClient.initScenario(domain, scenario.id, params, disruptions);
   },
 
@@ -454,4 +469,24 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     get().setActiveOverlay(open ? 'benchmark' : 'none'),
   setShowGhosts: (showGhosts) => set({ showGhosts }),
   setOscilloscopePinned: (oscilloscopePinned) => set({ oscilloscopePinned }),
+  setActiveSection: (activeSection) => {
+    const isNarrow = typeof window !== 'undefined' && window.innerWidth < 1024;
+    if (
+      activeSection === 'routing' ||
+      activeSection === 'warehouse' ||
+      activeSection === 'scheduling'
+    ) {
+      if (get().domain !== activeSection) {
+        get().setDomain(activeSection);
+      } else {
+        set({ activeSection });
+      }
+    } else {
+      set({ activeSection });
+    }
+    if (isNarrow) {
+      set({ sidebarOpen: false });
+    }
+  },
+  setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
 }));

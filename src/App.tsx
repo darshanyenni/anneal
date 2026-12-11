@@ -1,10 +1,12 @@
 import { useEffect } from 'react';
 import { HashRouter, Route, Routes } from 'react-router-dom';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { AnnealHero } from '@/components/hero/AnnealHero';
-import { TopInstrumentBar } from '@/components/layout/TopInstrumentBar';
+import { EmployeeSidebar } from '@/components/layout/EmployeeSidebar';
+import { TopWorkspaceBar } from '@/components/layout/TopWorkspaceBar';
 import { BlueprintStage } from '@/components/canvas/BlueprintStage';
-import { FloatingCommandDock } from '@/components/deck/FloatingCommandDock';
+import { FixedControlBar } from '@/components/deck/FixedControlBar';
+import { OperationsOverview } from '@/components/sections/OperationsOverview';
+import { FleetShipmentsView } from '@/components/sections/FleetShipmentsView';
 import { TelemetrySheet } from '@/components/layout/TelemetrySheet';
 import { BenchmarkModal } from '@/components/modals/BenchmarkModal';
 import { HamiltonianArchitectDrawer } from '@/components/architect/HamiltonianArchitectDrawer';
@@ -13,28 +15,36 @@ import { useSimulationStore } from '@/store/useSimulationStore';
 
 function Workbench() {
   const initEngine = useSimulationStore((s) => s.initEngine);
-  const viewMode = useSimulationStore((s) => s.viewMode);
+  const activeSection = useSimulationStore((s) => s.activeSection);
   useInstrumentShortcuts();
 
   useEffect(() => {
     initEngine();
   }, [initEngine]);
 
-  if (viewMode === 'hero') {
-    return (
-      <div className="min-h-[100dvh] w-full bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
-        <AnnealHero />
-      </div>
-    );
-  }
+  const isOptimizationView =
+    activeSection === 'routing' ||
+    activeSection === 'warehouse' ||
+    activeSection === 'scheduling';
 
   return (
-    <div className="h-[100dvh] w-[100dvw] overflow-hidden flex flex-col bg-[var(--bg-canvas)] text-[var(--ink-primary)] relative">
-      <TopInstrumentBar />
-      <div className="flex-1 min-h-0 flex relative overflow-hidden">
-        <BlueprintStage />
+    <div className="h-[100dvh] w-[100dvw] overflow-hidden flex bg-[var(--bg-canvas)] text-[var(--ink-primary)] relative">
+      {/* Left Collapsible Employee Sidebar */}
+      <EmployeeSidebar />
+
+      {/* Right Main Column: Top Workspace Bar + Unobstructed Center Stage + Fixed Bottom Control Bar */}
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+        <TopWorkspaceBar />
+
+        <div className="flex-1 min-h-0 flex relative overflow-hidden">
+          {activeSection === 'overview' && <OperationsOverview />}
+          {activeSection === 'fleet' && <FleetShipmentsView />}
+          {isOptimizationView && <BlueprintStage />}
+        </div>
+
+        <FixedControlBar />
       </div>
-      <FloatingCommandDock />
+
       <TelemetrySheet />
       <BenchmarkModal />
       <HamiltonianArchitectDrawer />

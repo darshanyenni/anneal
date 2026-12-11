@@ -258,10 +258,6 @@ export function BlueprintStage() {
 
   const [isDraggingCurtain, setIsDraggingCurtain] = useState(false);
   const [hoverInfo, setHoverInfo] = useState<HoverInspection | null>(null);
-  const [hudMeta, setHudMeta] = useState<{
-    classicalE: string;
-    quantumE: string;
-  }>({ classicalE: '—', quantumE: '—' });
 
   const {
     phaseCurtain,
@@ -284,18 +280,6 @@ export function BlueprintStage() {
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const syncHud = (snap: WorkerSnapshot) => {
-      setHudMeta({
-        classicalE: snap.classicalEnergy.toFixed(0),
-        quantumE: snap.quantumEnergy.toFixed(0),
-      });
-    };
-    const latest = annealWorkerClient.getLatestSnapshot();
-    if (latest) syncHud(latest);
-    return annealWorkerClient.subscribe(syncHud);
   }, []);
 
   // Main 60fps requestAnimationFrame loop
@@ -586,32 +570,9 @@ export function BlueprintStage() {
       {/* Full-Bleed HiDPI Canvas */}
       <canvas ref={canvasRef} className="block w-full h-full" />
 
-      {/* Clean Top Regime Pills (inside 56px top clearance lane) */}
-      <div className="pointer-events-none absolute top-2.5 left-3 right-3 z-20 flex items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-classical)]/35 bg-[var(--bg-surface)]/82 px-2.5 py-1 shadow-xs backdrop-blur-md">
-          <span className="h-2 w-2 rounded-full bg-[var(--accent-classical)] shrink-0" />
-          <span className="font-mono text-[9px] sm:text-[10px] font-semibold tracking-[0.04em] text-[var(--accent-classical)] whitespace-nowrap">
-            CLASSICAL
-          </span>
-          <span className="font-tabular text-[9px] sm:text-[10px] text-[var(--ink-secondary)]">
-            H={hudMeta.classicalE}
-          </span>
-        </div>
-
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-quantum)]/35 bg-[var(--bg-surface)]/82 px-2.5 py-1 shadow-xs backdrop-blur-md">
-          <span className="h-2 w-2 rounded-full bg-[var(--accent-quantum)] shrink-0" />
-          <span className="font-mono text-[9px] sm:text-[10px] font-semibold tracking-[0.04em] text-[var(--accent-quantum)] whitespace-nowrap">
-            QUANTUM
-          </span>
-          <span className="font-tabular text-[9px] sm:text-[10px] text-[var(--ink-primary)]">
-            H={hudMeta.quantumE}
-          </span>
-        </div>
-      </div>
-
       {/* Slim Non-Blocking Armed Chaos Pill */}
       {armedChaosTool && (
-        <div className="absolute top-11 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-2 rounded-full border border-[var(--accent-classical)] bg-[var(--bg-surface)]/95 px-3 py-1 shadow-md backdrop-blur-md">
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-2 rounded-md border border-[var(--accent-disruption)] bg-[var(--bg-surface)] px-3 py-1.5 shadow-sm">
           <span className="font-mono text-[10px] font-semibold tracking-[0.04em] text-[var(--accent-classical)] whitespace-nowrap">
             TAP MAP TO DROP [{ARMED_SHORT_NAMES[armedChaosTool]}]
           </span>

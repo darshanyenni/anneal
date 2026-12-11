@@ -141,15 +141,10 @@ export function ConvergenceChart({
                   strokeWidth="1"
                   strokeDasharray="2 2"
                 />
-                <text
-                  x={cx}
-                  y={padT - 3}
-                  textAnchor="middle"
-                  fontSize="8"
+                <polygon
+                  points={`${cx},${padT - 8} ${cx - 3.5},${padT - 2} ${cx + 3.5},${padT - 2}`}
                   fill={cStroke}
-                >
-                  ⚡
-                </text>
+                />
               </g>
             );
           })}
