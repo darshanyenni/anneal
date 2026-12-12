@@ -1,0 +1,185 @@
+import { useEffect, useState } from 'react';
+import { Power, PowerOff } from 'lucide-react';
+import { BlueprintStage } from '@/components/canvas/BlueprintStage';
+import { DisruptionIcon, WarehouseIcon } from '@/components/icons/LogisticsIcons';
+import { isHubDisabled, nodeDemandWithChaos } from '@/engine/scenarios';
+import { annealWorkerClient } from '@/engine/workerClient';
+import { useSimulationStore } from '@/store/useSimulationStore';
+import type { WorkerSnapshot } from '@/types/simulation';
+import { cn } from '@/lib/utils';
+
+export function HubLatticeWorkspace() {
+  const {
+    selectedHubId,
+    setSelectedHubId,
+    toggleHubOutage,
+    phaseCurtain,
+  } = useSimulationStore();
+
+  const [snapshot, setSnapshot] = useState<WorkerSnapshot | null>(() =>
+    annealWorkerClient.getLatestSnapshot()
+  );
+
+  useEffect(() => {
+    return annealWorkerClient.subscribe((s) => setSnapshot(s));
+  }, []);
+
+  const graph = snapshot?.graph;
+  const hubs = graph?.candidateHubs ?? [];
+  const nodes = graph?.nodes ?? [];
+  const isClassical = phaseCurtain >= 75;
+  const sol =
+    snapshot &&
+    snapshot.quantumSolution.kind === 'warehouse' &&
+    snapshot.classicalSolution.kind === 'warehouse'
+      ? isClassical
+        ? snapshot.classicalSolution
+        : snapshot.quantumSolution
+      : null;
+
+  const totalDemand = nodes
+    .slice(1)
+    .reduce((sum, nd) => sum + nodeDemandWithChaos(nd, graph?.disruptions ?? []), 0);
+
+  const activeHubsList = hubs.filter((h) => !isHubDisabled(h, graph?.disruptions ?? []));
+  const offlineHubsList = hubs.filter((h) => isHubDisabled(h, graph?.disruptions ?? []));
+  const totalActiveCap = activeHubsList.reduce((sum, h) => sum + h.capacity, 0);
+  const capacityShortfall = Math.max(0, totalDemand - totalActiveCap);
+  const isInfeasible = hubs.length > 0 && capacityShortfall > 0;
+
+  return (
+    <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden bg-[var(--bg-canvas)]">
+      {/* Top Operational Sub-Bar (outside canvas, zero overlap) */}
+      <div className="shrink-0 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-3 font-tabular text-[11px]">
+          <div className="flex items-center gap-1.5">
+            <WarehouseIcon className="h-3.5 w-3.5 text-[var(--accent-warehouse)]" />
+            <span className="text-[var(--ink-muted)]">Active Hubs:</span>
+            <span className="font-medium text-[var(--ink-primary)]">
+              {sol?.activeHubIds.length ?? 0}/{activeHubsList.length}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <span className="text-[var(--ink-muted)]">Demand / Active Cap:</span>
+            <span
+              className={cn(
+                'font-medium',
+                isInfeasible ? 'text-[var(--accent-disruption)]' : 'text-[var(--ink-primary)]'
+              )}
+            >
+              {totalDemand}/{totalActiveCap}u
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <span className="text-[var(--ink-muted)]">Peak Load:</span>
+            <span
+              className={cn(
+                'font-medium',
+                (sol?.maxHubLoadPct ?? 0) > 95
+                  ? 'text-[var(--accent-disruption)]'
+                  : 'text-[var(--ink-primary)]'
+              )}
+            >
+              {sol ? `${sol.maxHubLoadPct.toFixed(1)}%` : '—'}
+            </span>
+          </div>
+
+          <div className="hidden sm:flex items-center gap-1.5">
+            <span className="text-[var(--ink-muted)]">SLA:</span>
+            <span className="font-medium text-[var(--accent-ground)]">
+              {sol ? `${sol.slaCoveragePct.toFixed(1)}%` : '—'}
+            </span>
+          </div>
+        </div>
+
+        {/* Strict Feasibility / Outage Recovery Status */}
+        <div className="flex items-center gap-2">
+          {isInfeasible && (
+            <div
+              role="alert"
+              className="inline-flex items-center gap-1.5 rounded border border-[var(--accent-disruption)] bg-[var(--accent-disruption)]/12 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent-disruption)]"
+            >
+              <DisruptionIcon className="h-3.5 w-3.5" />
+              <span>Infeasible — Capacity Shortfall (-{capacityShortfall}u)</span>
+            </div>
+          )}
+
+          {!isInfeasible && offlineHubsList.length > 0 && snapshot?.lastRecovery && (
+            <div className="inline-flex items-center gap-1.5 rounded border border-[var(--accent-warning)]/60 bg-[var(--accent-warning)]/12 px-2.5 py-0.5 font-tabular text-[11px] font-medium text-[var(--accent-warning)]">
+              <span>
+                {offlineHubsList.length} Hub Offline · Reassigned in{' '}
+                {snapshot.lastRecovery.recoveryMs}ms
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Interactive Hub Selector & Outage Simulation Strip */}
+      <div className="shrink-0 border-b border-[var(--border-hairline)] bg-[var(--bg-recessed)]/50 px-3 py-1.5 flex items-center gap-2 overflow-x-auto select-none">
+        <span className="font-mono text-[10px] text-[var(--ink-secondary)] shrink-0 pr-1 border-r border-[var(--border-hairline)]">
+          Hubs ({hubs.length})
+        </span>
+        <div className="flex items-center gap-1.5">
+          {hubs.slice(0, 16).map((hub) => {
+            const offline = isHubDisabled(hub, graph?.disruptions ?? []);
+            const active = sol?.activeHubIds.includes(hub.id) ?? false;
+            const load = sol?.hubLoads[hub.id] ?? 0;
+            const cap = Math.max(1, sol?.hubCapacities[hub.id] ?? hub.capacity);
+            const pct = Math.round((load / cap) * 100);
+            const selected = selectedHubId === hub.id;
+
+            if (!active && !offline) return null;
+
+            return (
+              <div
+                key={hub.id}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-tabular text-[10px] shrink-0 transition-colors',
+                  offline
+                    ? 'border-[var(--accent-disruption)]/70 bg-[var(--accent-disruption)]/10 text-[var(--accent-disruption)]'
+                    : selected
+                      ? 'border-[var(--accent-quantum)] bg-[var(--accent-quantum)]/12 text-[var(--ink-primary)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)]'
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelectedHubId(hub.id)}
+                  className="inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <span className="font-semibold">
+                    H{String(hub.id + 1).padStart(2, '0')}
+                  </span>
+                  <span>{offline ? 'OFFLINE' : `${pct}%`}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleHubOutage(hub.id, hub.x, hub.y, hub.label)}
+                  title={offline ? 'Restore Hub Online' : 'Simulate Hub Outage'}
+                  aria-label={
+                    offline ? `Restore ${hub.label}` : `Toggle Outage for ${hub.label}`
+                  }
+                  className="ml-0.5 text-[var(--ink-muted)] hover:text-[var(--accent-disruption)] cursor-pointer"
+                >
+                  {offline ? (
+                    <Power className="h-3 w-3 text-[var(--accent-ground)]" />
+                  ) : (
+                    <PowerOff className="h-3 w-3" />
+                  )}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Main Unobstructed Hub Lattice Canvas */}
+      <div className="flex-1 min-h-0 flex relative overflow-hidden">
+        <BlueprintStage />
+      </div>
+    </div>
+  );
+}

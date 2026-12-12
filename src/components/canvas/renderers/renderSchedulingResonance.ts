@@ -8,6 +8,44 @@ import type {
   SchedulingSolution,
 } from '@/types/simulation';
 
+function drawDockDoorGlyph(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  color: string
+) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(x - 6, y - 5, 12, 10);
+  ctx.beginPath();
+  ctx.moveTo(x - 3.5, y + 5);
+  ctx.lineTo(x - 3.5, y - 1);
+  ctx.lineTo(x + 3.5, y - 1);
+  ctx.lineTo(x + 3.5, y + 5);
+  ctx.moveTo(x - 3.5, y + 2);
+  ctx.lineTo(x + 3.5, y + 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawMiniTruckGlyph(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  color: string
+) {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y - 3.5, 7, 5);
+  ctx.fillRect(x + 7.5, y - 2, 3.5, 3.5);
+  ctx.beginPath();
+  ctx.arc(x + 2, y + 2.5, 1.3, 0, Math.PI * 2);
+  ctx.arc(x + 8.5, y + 2.5, 1.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 export function renderSchedulingResonance(
   ctx: CanvasRenderingContext2D,
   mode: 'classical' | 'quantum',
@@ -17,18 +55,23 @@ export function renderSchedulingResonance(
   height: number,
   mapper: ViewportMapper,
   convergeBlend: number,
-  theme: CanvasTheme
+  theme: CanvasTheme,
+  options?: {
+    showBifurcationStrip?: boolean;
+  }
 ) {
+  const showStrip = options?.showBifurcationStrip ?? true;
   const docks = graph.docks;
   const dockCount = Math.max(1, docks.length);
-  const padL = mapper.frameX + 46;
+  const padL = mapper.frameX + 64;
   const padR = width - (width < 520 ? 14 : 30);
   const padT = mapper.frameY + 14;
-  const splitY = padT + (height - padT - mapper.bottomMargin) * 0.72;
+  const availH = height - padT - mapper.bottomMargin;
+  const splitY = showStrip ? padT + availH * 0.72 : height - mapper.bottomMargin;
   const ganttW = Math.max(120, padR - padL);
-  const ganttH = Math.max(80, splitY - padT - 10);
+  const ganttH = Math.max(80, splitY - padT - (showStrip ? 10 : 0));
 
-  // Clear inner matrix background cleanly
+  // Inner matrix background
   ctx.fillStyle = theme.surface;
   ctx.fillRect(padL, padT, ganttW, ganttH);
   ctx.strokeStyle = theme.hairline;
@@ -53,7 +96,7 @@ export function renderSchedulingResonance(
     ctx.fillText(`${String(h).padStart(2, '0')}h`, tx, padT - 3);
   }
 
-  // Dock horizontal lanes
+  // Dock horizontal lanes with DockDoorIcon glyph
   const laneH = ganttH / dockCount;
   for (let d = 0; d < dockCount; d++) {
     const ly = padT + d * laneH;
@@ -64,84 +107,100 @@ export function renderSchedulingResonance(
       ctx.lineTo(padR, ly);
       ctx.stroke();
     }
+    drawDockDoorGlyph(ctx, padL - 52, ly + laneH / 2, theme.inkMuted);
     ctx.fillStyle = theme.inkSecondary;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     ctx.fillText(docks[d]?.label ?? `D-${d + 1}`, padL - 6, ly + laneH / 2);
   }
 
-  // Render Gantt Shipment Blocks
-  const blockH = Math.max(6, laneH * 0.62);
+  // Render Gantt Shipment Blocks with Conflict (#E45B62), Warning (#D97706), and Quantum (#3984F6 -> #36B37E)
+  const blockH = Math.max(10, laneH * 0.66);
   const conflictFreeBlend = solution.dockConflicts === 0 ? convergeBlend : 0;
-  const quantumColor = lerpColorRgb(
-    theme.quantumRgb,
-    theme.groundRgb,
-    conflictFreeBlend
-  );
+  const quantumStroke = lerpColorRgb(theme.quantumRgb, theme.groundRgb, conflictFreeBlend);
   const quantumFill = lerpColorRgb(
     theme.quantumRgb,
     theme.groundRgb,
     conflictFreeBlend,
-    theme.isDark ? 0.24 : 0.16
+    theme.isDark ? 0.22 : 0.14
   );
 
   for (const b of solution.blocks) {
     if (b.dockId < 0 || b.dockId >= dockCount) continue;
     const x1 = padL + (Math.min(maxSlot, b.startSlot) / maxSlot) * ganttW;
     const x2 = padL + (Math.min(maxSlot, b.endSlot) / maxSlot) * ganttW;
-    const bw = Math.max(4, x2 - x1);
+    const bw = Math.max(6, x2 - x1);
     const by = padT + b.dockId * laneH + (laneH - blockH) / 2;
 
-    if (mode === 'classical') {
-      ctx.fillStyle = b.hasConflict
-        ? `rgba(${theme.classicalRgb}, 0.22)`
-        : theme.isDark
-          ? 'rgba(243, 245, 248, 0.08)'
-          : 'rgba(17, 19, 21, 0.09)';
-      ctx.fillRect(x1, by, bw, blockH);
+    const isConflict = b.hasConflict;
+    const isWarning = !isConflict && b.isTardy;
 
-      if (b.hasConflict) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(x1, by, bw, blockH);
-        ctx.clip();
-        ctx.strokeStyle = theme.classical;
-        ctx.lineWidth = 1;
-        for (let off = -blockH; off < bw + blockH; off += 5) {
-          ctx.beginPath();
-          ctx.moveTo(x1 + off, by + blockH);
-          ctx.lineTo(x1 + off + blockH, by);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
+    let fill = quantumFill;
+    let stroke = quantumStroke;
 
-      ctx.strokeStyle =
-        b.hasConflict || b.isTardy ? theme.classical : theme.inkSecondary;
-      ctx.lineWidth = 1.1;
-      ctx.strokeRect(x1, by, bw, blockH);
+    if (isConflict) {
+      fill = 'rgba(228, 91, 98, 0.22)';
+      stroke = '#E45B62';
+    } else if (isWarning) {
+      fill = 'rgba(217, 119, 6, 0.20)';
+      stroke = '#D97706';
+    } else if (mode === 'classical') {
+      fill = theme.isDark ? 'rgba(241, 245, 249, 0.08)' : 'rgba(17, 24, 39, 0.07)';
+      stroke = theme.inkSecondary;
+    }
 
-      if (b.isTardy) {
-        ctx.fillStyle = theme.classical;
-        ctx.fillRect(x1 + bw - 3, by - 2, 3, blockH + 4);
-      }
-    } else {
+    ctx.fillStyle = fill;
+    ctx.fillRect(x1, by, bw, blockH);
+
+    if (isConflict) {
       ctx.save();
-      if (theme.isDark) {
-        ctx.shadowColor =
-          conflictFreeBlend > 0.5 ? theme.groundGlow : theme.quantumGlow;
-        ctx.shadowBlur = 6;
+      ctx.beginPath();
+      ctx.rect(x1, by, bw, blockH);
+      ctx.clip();
+      ctx.strokeStyle = '#E45B62';
+      ctx.lineWidth = 1;
+      for (let off = -blockH; off < bw + blockH; off += 6) {
+        ctx.beginPath();
+        ctx.moveTo(x1 + off, by + blockH);
+        ctx.lineTo(x1 + off + blockH, by);
+        ctx.stroke();
       }
-      ctx.fillStyle = quantumFill;
-      ctx.fillRect(x1, by, bw, blockH);
-      ctx.strokeStyle = quantumColor;
-      ctx.lineWidth = 1.25;
-      ctx.strokeRect(x1, by, bw, blockH);
       ctx.restore();
+    }
+
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = isConflict ? 1.4 : 1.15;
+    ctx.strokeRect(x1, by, bw, blockH);
+
+    // Truck icon + Wave/Vehicle label inside block when wide enough
+    if (bw >= 34 && blockH >= 12) {
+      drawMiniTruckGlyph(ctx, x1 + 4, by + blockH / 2, stroke);
+      if (bw >= 56) {
+        ctx.font = '600 8px "JetBrains Mono", monospace';
+        ctx.fillStyle = theme.inkPrimary;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`T${b.shipmentId + 1}`, x1 + 18, by + blockH / 2 + 0.5);
+      }
+    }
+
+    // Conflict warning triangle badge
+    if (isConflict && bw >= 14) {
+      const wx = x1 + bw - 6;
+      const wy = by + 4;
+      ctx.fillStyle = '#E45B62';
+      ctx.beginPath();
+      ctx.moveTo(wx, wy - 3);
+      ctx.lineTo(wx + 3.5, wy + 3);
+      ctx.lineTo(wx - 3.5, wy + 3);
+      ctx.closePath();
+      ctx.fill();
     }
   }
 
-  // Bottom 28%: Live bSB Oscillator Phase Strip
+  if (!showStrip) return;
+
+  // Bottom 28%: Collapsible Live bSB Oscillator Phase Strip
   const stripY = splitY + 6;
   const stripH = Math.max(44, height - mapper.bottomMargin - stripY);
 
@@ -153,8 +212,8 @@ export function renderSchedulingResonance(
 
   const midY = stripY + stripH / 2;
   ctx.strokeStyle = theme.isDark
-    ? 'rgba(243, 245, 248, 0.18)'
-    : 'rgba(17, 19, 21, 0.2)';
+    ? 'rgba(241, 245, 249, 0.18)'
+    : 'rgba(17, 24, 39, 0.2)';
   ctx.setLineDash([3, 3]);
   ctx.beginPath();
   ctx.moveTo(padL, midY);
@@ -168,39 +227,40 @@ export function renderSchedulingResonance(
   ctx.textBaseline = 'top';
   ctx.fillText(
     width < 480
-      ? 'bSB PHASE SPACE · xᵢ(t) ∈ [-1, +1]'
+      ? 'bSB PHASE SPACE · xᵢ ∈ [-1, +1]'
       : 'SIMULATED BIFURCATION PHASE SPACE · xᵢ(t) ∈ [-1, +1]',
-    padL + 6,
-    stripY + 4
+    padL + 8,
+    stripY + 5
   );
 
-  const osc = solution.oscillatorPositions;
-  if (osc.length > 0) {
-    const stepX = ganttW / Math.max(1, osc.length);
-    const ampH = stripH * 0.38;
-    ctx.save();
-    if (theme.isDark && mode === 'quantum') {
-      ctx.shadowColor = theme.quantumGlow;
-      ctx.shadowBlur = 7;
-    }
-    for (let i = 0; i < osc.length; i++) {
-      const val = mode === 'classical' ? 0 : Math.max(-1, Math.min(1, osc[i]));
-      const px = padL + (i + 0.5) * stepX;
-      const py = midY - val * ampH;
-      const pinColor = val >= 0 ? theme.bifurcation : theme.quantum;
+  const spins = solution.oscillatorPositions;
+  if (spins.length > 0) {
+    const count = Math.min(spins.length, 96);
+    const stepX = (ganttW - 16) / Math.max(1, count - 1);
+    const maxAmp = Math.max(10, stripH * 0.32);
+
+    for (let i = 0; i < count; i++) {
+      const x = padL + 8 + i * stepX;
+      const val = Math.max(-1, Math.min(1, spins[i]));
+      const y = midY - val * maxAmp;
+      const pinColor =
+        mode === 'classical'
+          ? theme.classical
+          : val >= 0
+            ? theme.bifurcation
+            : theme.quantum;
 
       ctx.strokeStyle = pinColor;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.3;
       ctx.beginPath();
-      ctx.moveTo(px, midY);
-      ctx.lineTo(px, py);
+      ctx.moveTo(x, midY);
+      ctx.lineTo(x, y);
       ctx.stroke();
 
       ctx.fillStyle = pinColor;
       ctx.beginPath();
-      ctx.arc(px, py, 2.2, 0, Math.PI * 2);
+      ctx.arc(x, y, 2, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.restore();
   }
 }

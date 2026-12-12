@@ -14,6 +14,7 @@ import {
 } from '@/components/canvas/renderers/renderRoutingField';
 import { renderSchedulingResonance } from '@/components/canvas/renderers/renderSchedulingResonance';
 import { renderWarehouseLattice } from '@/components/canvas/renderers/renderWarehouseLattice';
+import { isHubDisabled } from '@/engine/scenarios';
 import { annealWorkerClient } from '@/engine/workerClient';
 import { useThemeStore } from '@/hooks/useTheme';
 import { useSimulationStore } from '@/store/useSimulationStore';
@@ -206,12 +207,14 @@ function findHoverTarget(
   ) {
     const docks = graph.docks;
     const dockCount = Math.max(1, docks.length);
-    const padL = mapper.frameX + 46;
+    const showStrip = useSimulationStore.getState().showBifurcationStrip;
+    const padL = mapper.frameX + 64;
     const padR = width - (width < 520 ? 14 : 30);
     const padT = mapper.frameY + 14;
-    const splitY = padT + (height - padT - mapper.bottomMargin) * 0.72;
+    const availH = height - padT - mapper.bottomMargin;
+    const splitY = showStrip ? padT + availH * 0.72 : height - mapper.bottomMargin;
     const ganttW = Math.max(120, padR - padL);
-    const ganttH = Math.max(80, splitY - padT - 10);
+    const ganttH = Math.max(80, splitY - padT - (showStrip ? 10 : 0));
     const laneH = ganttH / dockCount;
     const maxSlot = 24;
 
@@ -265,6 +268,7 @@ export function BlueprintStage() {
     title: string;
     subtitle: string;
     rows: Array<{ label: string; value: string; warn?: boolean }>;
+    action?: { label: string; onClick: () => void; danger?: boolean };
   } | null>(null);
 
   const {
@@ -274,6 +278,8 @@ export function BlueprintStage() {
     toggleChaosTool,
     detonateChaos,
     setSelectedTruckId,
+    setSelectedHubId,
+    toggleHubOutage,
     avgSpeedKmh,
     stopDwellMin,
   } = useSimulationStore();
@@ -340,6 +346,9 @@ export function BlueprintStage() {
               simStatus: store.status,
             };
 
+            const hubOpts = { selectedHubId: store.selectedHubId };
+            const schedOpts = { showBifurcationStrip: store.showBifurcationStrip };
+
             ctx.save();
             ctx.beginPath();
             ctx.rect(0, 0, curtainPx, height);
@@ -347,9 +356,9 @@ export function BlueprintStage() {
             if (snap.domain === 'routing' && classicalSolution.kind === 'routing') {
               renderRoutingField(ctx, 'classical', graph, classicalSolution, mapper, 0, trotterSpread, false, timeMs, theme, routeOpts);
             } else if (snap.domain === 'warehouse' && classicalSolution.kind === 'warehouse') {
-              renderWarehouseLattice(ctx, 'classical', graph, classicalSolution, mapper, 0, false, timeMs, theme);
+              renderWarehouseLattice(ctx, 'classical', graph, classicalSolution, mapper, 0, false, timeMs, theme, hubOpts);
             } else if (snap.domain === 'scheduling' && classicalSolution.kind === 'scheduling') {
-              renderSchedulingResonance(ctx, 'classical', graph, classicalSolution, width, height, mapper, 0, theme);
+              renderSchedulingResonance(ctx, 'classical', graph, classicalSolution, width, height, mapper, 0, theme, schedOpts);
             }
             ctx.restore();
 
@@ -360,9 +369,9 @@ export function BlueprintStage() {
             if (snap.domain === 'routing' && quantumSolution.kind === 'routing') {
               renderRoutingField(ctx, 'quantum', graph, quantumSolution, mapper, blend, trotterSpread, ghostsOn, timeMs, theme, routeOpts);
             } else if (snap.domain === 'warehouse' && quantumSolution.kind === 'warehouse') {
-              renderWarehouseLattice(ctx, 'quantum', graph, quantumSolution, mapper, blend, ghostsOn, timeMs, theme);
+              renderWarehouseLattice(ctx, 'quantum', graph, quantumSolution, mapper, blend, ghostsOn, timeMs, theme, hubOpts);
             } else if (snap.domain === 'scheduling' && quantumSolution.kind === 'scheduling') {
-              renderSchedulingResonance(ctx, 'quantum', graph, quantumSolution, width, height, mapper, blend, theme);
+              renderSchedulingResonance(ctx, 'quantum', graph, quantumSolution, width, height, mapper, blend, theme, schedOpts);
             }
             ctx.restore();
           }
@@ -655,6 +664,126 @@ export function BlueprintStage() {
       setSelectedEntity(null);
     }
 
+    // Click inspection for Warehouses in Hub Lattice
+    if (
+      snap &&
+      snap.graph &&
+      snap.domain === 'warehouse' &&
+      snap.quantumSolution.kind === 'warehouse' &&
+      snap.classicalSolution.kind === 'warehouse'
+    ) {
+      const mapper = createViewportMapper(rect.width, rect.height);
+      const isClassicalSide = px < (phaseCurtain / 100) * rect.width;
+      const sol = isClassicalSide ? snap.classicalSolution : snap.quantumSolution;
+      const sideLabel = isClassicalSide ? 'Classical Heuristic' : 'Quantum-Inspired SQA';
+
+      for (let hId = 0; hId < snap.graph.candidateHubs.length; hId++) {
+        const hub = snap.graph.candidateHubs[hId];
+        const hx = mapper.toPxX(hub.x);
+        const hy = mapper.toPxY(hub.y);
+        if (Math.hypot(px - hx, py - hy) < 22) {
+          const disabled = isHubDisabled(hub, snap.graph.disruptions);
+          const load = sol.hubLoads[hId] ?? 0;
+          const cap = Math.max(1, sol.hubCapacities[hId] ?? hub.capacity);
+          const remaining = cap - load;
+          const utilPct = (load / cap) * 100;
+          const assignedCustomers = snap.graph.nodes
+            .slice(1)
+            .filter((nd) => sol.assignments[nd.id] === hId);
+          setSelectedHubId(hId);
+          setSelectedEntity({
+            title: `${hub.label} (H${String(hId + 1).padStart(2, '0')})`,
+            subtitle: disabled ? 'OFFLINE / OUTAGE' : sideLabel,
+            rows: [
+              { label: 'Load / Capacity', value: `${load}u / ${cap}u`, warn: utilPct > 95 },
+              { label: 'Remaining Cap', value: `${remaining}u`, warn: remaining < 0 },
+              { label: 'Utilization', value: `${utilPct.toFixed(1)}%`, warn: utilPct > 95 },
+              { label: 'Assigned Stops', value: String(assignedCustomers.length) },
+              {
+                label: 'Customers',
+                value:
+                  assignedCustomers
+                    .slice(0, 4)
+                    .map((c) => c.label)
+                    .join(', ') + (assignedCustomers.length > 4 ? '…' : ''),
+              },
+            ],
+            action: {
+              label: disabled ? 'Restore Hub Online' : 'Simulate Hub Outage',
+              danger: !disabled,
+              onClick: () => {
+                toggleHubOutage(hId, hub.x, hub.y, hub.label);
+                setSelectedEntity(null);
+              },
+            },
+          });
+          return;
+        }
+      }
+      setSelectedEntity(null);
+    }
+
+    // Click inspection for Gantt Blocks in Dock & Wave Scheduling
+    if (
+      snap &&
+      snap.graph &&
+      snap.domain === 'scheduling' &&
+      snap.quantumSolution.kind === 'scheduling' &&
+      snap.classicalSolution.kind === 'scheduling'
+    ) {
+      const mapper = createViewportMapper(rect.width, rect.height);
+      const showStrip = useSimulationStore.getState().showBifurcationStrip;
+      const docks = snap.graph.docks;
+      const dockCount = Math.max(1, docks.length);
+      const padL = mapper.frameX + 64;
+      const padR = rect.width - (rect.width < 520 ? 14 : 30);
+      const padT = mapper.frameY + 14;
+      const availH = rect.height - padT - mapper.bottomMargin;
+      const splitY = showStrip ? padT + availH * 0.72 : rect.height - mapper.bottomMargin;
+      const ganttW = Math.max(120, padR - padL);
+      const ganttH = Math.max(80, splitY - padT - (showStrip ? 10 : 0));
+      const laneH = ganttH / dockCount;
+      const maxSlot = 24;
+
+      if (px >= padL && px <= padR && py >= padT && py <= padT + ganttH) {
+        const isClassicalSide = px < (phaseCurtain / 100) * rect.width;
+        const activeSol = isClassicalSide ? snap.classicalSolution : snap.quantumSolution;
+        for (const b of activeSol.blocks) {
+          const x1 = padL + (b.startSlot / maxSlot) * ganttW;
+          const x2 = padL + (b.endSlot / maxSlot) * ganttW;
+          const y1 = padT + b.dockId * laneH;
+          const y2 = y1 + laneH;
+          if (px >= x1 && px <= x2 && py >= y1 && py <= y2) {
+            const ship = snap.graph.shipments[b.shipmentId];
+            const dockLabel = docks[b.dockId]?.label ?? `DOCK-${b.dockId + 1}`;
+            const statusText = b.hasConflict
+              ? 'Dock Conflict'
+              : b.isTardy
+                ? 'Late / Tardy Window'
+                : 'Conflict-Free';
+            setSelectedEntity({
+              title: `TRUCK T${b.shipmentId + 1} · ${ship?.label ?? `WV-${b.shipmentId + 1}`}`,
+              subtitle: `${dockLabel} · ${isClassicalSide ? 'Classical' : 'Quantum bSB'}`,
+              rows: [
+                { label: 'Arrival / Start', value: `${String(b.startSlot).padStart(2, '0')}:00` },
+                { label: 'Loading Duration', value: `${b.endSlot - b.startSlot}h` },
+                { label: 'Departure', value: `${String(b.endSlot).padStart(2, '0')}:00` },
+                {
+                  label: 'Time Window',
+                  value: ship
+                    ? `${String(ship.earliestStart).padStart(2, '0')}h–${String(ship.dueTime).padStart(2, '0')}h`
+                    : '—',
+                },
+                { label: 'Schedule Health', value: statusText, warn: b.hasConflict || b.isTardy },
+              ],
+            });
+            return;
+          }
+        }
+      }
+      setSelectedEntity(null);
+    }
+
     // Tap inspection for touch / click when not armed
     const hit = findHoverTarget(
       px,
@@ -831,6 +960,20 @@ export function BlueprintStage() {
               </div>
             ))}
           </div>
+          {selectedEntity.action && (
+            <button
+              type="button"
+              onClick={selectedEntity.action.onClick}
+              className={cn(
+                'w-full h-7 rounded font-mono text-[11px] font-medium border transition-colors cursor-pointer',
+                selectedEntity.action.danger
+                  ? 'border-[var(--accent-disruption)]/60 bg-[var(--accent-disruption)]/10 text-[var(--accent-disruption)] hover:bg-[var(--accent-disruption)]/20'
+                  : 'border-[var(--accent-ground)]/60 bg-[var(--accent-ground)]/10 text-[var(--accent-ground)] hover:bg-[var(--accent-ground)]/20'
+              )}
+            >
+              {selectedEntity.action.label}
+            </button>
+          )}
         </div>
       )}
     </main>

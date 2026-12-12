@@ -132,6 +132,8 @@ interface SimulationStore {
   routeViewMode: RouteViewMode;
   selectedTruckId: number | null;
   hiddenTruckIds: number[];
+  selectedHubId: number | null;
+  showBifurcationStrip: boolean;
   fuelPricePerL: number;
   fuelEfficiencyKmPerL: number;
   avgSpeedKmh: number;
@@ -182,6 +184,9 @@ interface SimulationStore {
   setAllTrucksVisible: (visible: boolean) => void;
   setFuelPricePerL: (price: number) => void;
   setFuelEfficiencyKmPerL: (kmPerL: number) => void;
+  setSelectedHubId: (hubId: number | null) => void;
+  toggleHubOutage: (hubId: number, x: number, y: number, label: string) => void;
+  setShowBifurcationStrip: (show: boolean) => void;
 }
 
 const CHAOS_PREFIX: Record<ChaosTool, string> = {
@@ -210,6 +215,8 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   routeViewMode: 'network',
   selectedTruckId: null,
   hiddenTruckIds: [],
+  selectedHubId: null,
+  showBifurcationStrip: true,
   fuelPricePerL: 1.45,
   fuelEfficiencyKmPerL: 6.5,
   avgSpeedKmh: 42,
@@ -541,4 +548,31 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     set({ fuelPricePerL: Math.max(0.1, Math.min(20, fuelPricePerL)) }),
   setFuelEfficiencyKmPerL: (fuelEfficiencyKmPerL) =>
     set({ fuelEfficiencyKmPerL: Math.max(0.5, Math.min(40, fuelEfficiencyKmPerL)) }),
+  setSelectedHubId: (selectedHubId) =>
+    set((s) => ({
+      selectedHubId: s.selectedHubId === selectedHubId ? null : selectedHubId,
+    })),
+  toggleHubOutage: (hubId, x, y, label) => {
+    const id = `hub-outage-${hubId}`;
+    const exists = get().disruptions.some((d) => d.id === id);
+    if (exists) {
+      get().removeDisruption(id);
+      return;
+    }
+    const ev: DisruptionEvent = {
+      id,
+      type: 'hub_outage',
+      x,
+      y,
+      radius: 0.02,
+      label: `OUTAGE · ${label}`,
+      timestamp: Date.now(),
+    };
+    set((s) => ({
+      disruptions: [...s.disruptions, ev],
+      status: 'disrupted',
+    }));
+    annealWorkerClient.injectDisruption(ev);
+  },
+  setShowBifurcationStrip: (showBifurcationStrip) => set({ showBifurcationStrip }),
 }));

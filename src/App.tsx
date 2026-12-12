@@ -3,11 +3,12 @@ import { HashRouter, Route, Routes } from 'react-router-dom';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { EmployeeSidebar } from '@/components/layout/EmployeeSidebar';
 import { TopWorkspaceBar } from '@/components/layout/TopWorkspaceBar';
-import { BlueprintStage } from '@/components/canvas/BlueprintStage';
 import { FixedControlBar } from '@/components/deck/FixedControlBar';
 import { OperationsOverview } from '@/components/sections/OperationsOverview';
 import { FleetShipmentsView } from '@/components/sections/FleetShipmentsView';
 import { RouteOptimizationWorkspace } from '@/components/sections/RouteOptimizationWorkspace';
+import { HubLatticeWorkspace } from '@/components/sections/HubLatticeWorkspace';
+import { WaveScheduleWorkspace } from '@/components/sections/WaveScheduleWorkspace';
 import { TelemetrySheet } from '@/components/layout/TelemetrySheet';
 import { BenchmarkModal } from '@/components/modals/BenchmarkModal';
 import { HamiltonianArchitectDrawer } from '@/components/architect/HamiltonianArchitectDrawer';
@@ -36,9 +37,8 @@ function Workbench() {
           {activeSection === 'overview' && <OperationsOverview />}
           {activeSection === 'fleet' && <FleetShipmentsView />}
           {activeSection === 'routing' && <RouteOptimizationWorkspace />}
-          {(activeSection === 'warehouse' || activeSection === 'scheduling') && (
-            <BlueprintStage />
-          )}
+          {activeSection === 'warehouse' && <HubLatticeWorkspace />}
+          {activeSection === 'scheduling' && <WaveScheduleWorkspace />}
         </div>
 
         <FixedControlBar />
