@@ -1,11 +1,17 @@
 import { create } from 'zustand';
+import { latLngToWorld } from '@/engine/geoProjection';
+import { generateScenarioGraph } from '@/engine/scenarios';
 import { annealWorkerClient } from '@/engine/workerClient';
 import { parseStateFromUrl } from '@/utils/urlState';
 import type {
   AnnealingParams,
   ChaosTool,
+  DatasetSource,
   DisruptionEvent,
+  FleetVehicle,
   OptimizationDomain,
+  ScenarioGraph,
+  ScenarioNode,
   ScenarioPreset,
   SimulationStatus,
   SolverAlgorithm,
@@ -121,8 +127,21 @@ export type EmployeeSection =
   | 'routing'
   | 'warehouse'
   | 'scheduling'
-  | 'fleet';
+  | 'shipments'
+  | 'fleet'
+  | 'datasets';
 export type RouteViewMode = 'network' | 'map';
+
+export interface CsvShipmentInput {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  demand: number;
+  priority: 1 | 2 | 3;
+  windowStart: number;
+  windowEnd: number;
+}
 
 interface SimulationStore {
   viewMode: ViewMode;
@@ -138,6 +157,9 @@ interface SimulationStore {
   fuelEfficiencyKmPerL: number;
   avgSpeedKmh: number;
   stopDwellMin: number;
+  fleet: FleetVehicle[];
+  customGraph: ScenarioGraph | null;
+  datasetSource: DatasetSource;
   domain: OptimizationDomain;
   algorithm: SolverAlgorithm;
   scenario: ScenarioPreset;
@@ -187,6 +209,35 @@ interface SimulationStore {
   setSelectedHubId: (hubId: number | null) => void;
   toggleHubOutage: (hubId: number, x: number, y: number, label: string) => void;
   setShowBifurcationStrip: (show: boolean) => void;
+  addShipment: (input: {
+    label: string;
+    x: number;
+    y: number;
+    demand: number;
+    priority: 1 | 2 | 3;
+    windowStart: number;
+    windowEnd: number;
+  }) => void;
+  updateShipment: (
+    id: number,
+    patch: Partial<Pick<ScenarioNode, 'label' | 'x' | 'y' | 'demand' | 'priority' | 'windowStart' | 'windowEnd'>>
+  ) => void;
+  deleteShipment: (id: number) => void;
+  addVehicle: (input: {
+    id: string;
+    type: string;
+    homeHubLabel: string;
+    maxCapacity: number;
+    fuelType: string;
+    fuelEfficiencyKmPerL: number;
+  }) => void;
+  updateVehicle: (
+    id: string,
+    patch: Partial<Pick<FleetVehicle, 'type' | 'homeHubLabel' | 'maxCapacity' | 'fuelType' | 'fuelEfficiencyKmPerL'>>
+  ) => void;
+  toggleVehicleStatus: (id: string) => void;
+  applyUploadedDataset: (filename: string, rows: CsvShipmentInput[]) => void;
+  resetToDemoDataset: () => void;
 }
 
 const CHAOS_PREFIX: Record<ChaosTool, string> = {
@@ -203,6 +254,20 @@ const initialScenario =
   (urlHydration?.scenarioId &&
     DEMO_SCENARIOS.find((s) => s.id === urlHydration.scenarioId)) ||
   DEMO_SCENARIOS[0];
+
+function buildInitialFleet(count: number, homeHubLabel = 'MAIN DEPOT'): FleetVehicle[] {
+  const types = ['Box Truck 12T', 'Sprinter Van', 'Heavy Freight 18T'];
+  return Array.from({ length: count }, (_, idx) => ({
+    id: `TRUCK-${String(idx + 1).padStart(2, '0')}`,
+    truckIndex: idx,
+    type: types[idx % types.length],
+    homeHubLabel,
+    maxCapacity: 158,
+    fuelType: idx % 3 === 2 ? 'Diesel' : 'CNG / Diesel',
+    fuelEfficiencyKmPerL: 6.5,
+    status: 'active',
+  }));
+}
 
 const isWideNav =
   typeof window !== 'undefined' ? window.innerWidth >= 1024 : true;
@@ -221,6 +286,9 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   fuelEfficiencyKmPerL: 6.5,
   avgSpeedKmh: 42,
   stopDwellMin: 8,
+  fleet: buildInitialFleet(urlHydration?.assetCount ?? initialScenario.assetCount),
+  customGraph: null,
+  datasetSource: { kind: 'demo', label: initialScenario.name },
   domain: urlHydration?.domain ?? initialScenario.domainFocus,
   algorithm: 'sqa',
   scenario: initialScenario,
@@ -371,7 +439,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       clearTimeout(scaleDebounceTimer);
       scaleDebounceTimer = null;
     }
-    const { scenario, params, disruptions } = get();
+    const { scenario, params, disruptions, customGraph } = get();
     set({
       domain,
       activeSection: domain,
@@ -379,7 +447,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       selectedTruckId: null,
       hiddenTruckIds: [],
     });
-    annealWorkerClient.initScenario(domain, scenario.id, params, disruptions);
+    annealWorkerClient.initScenario(domain, scenario.id, params, disruptions, customGraph);
   },
 
   setAlgorithm: (algorithm) => set({ algorithm }),
@@ -404,6 +472,9 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       armedChaosTool: null,
       selectedTruckId: null,
       hiddenTruckIds: [],
+      customGraph: null,
+      datasetSource: { kind: 'demo', label: found.name },
+      fleet: buildInitialFleet(found.assetCount),
       params: nextParams,
     });
     annealWorkerClient.initScenario(found.domainFocus, found.id, nextParams, []);
@@ -575,4 +646,242 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     annealWorkerClient.injectDisruption(ev);
   },
   setShowBifurcationStrip: (showBifurcationStrip) => set({ showBifurcationStrip }),
+
+  addShipment: (input) => {
+    const state = get();
+    const base =
+      state.customGraph ??
+      annealWorkerClient.getLatestSnapshot()?.graph ??
+      generateScenarioGraph(
+        state.scenario.id,
+        state.params.nodeScale,
+        state.params.assetCount,
+        state.disruptions
+      );
+    const nextId = base.nodes.length;
+    const newNode: ScenarioNode = {
+      id: nextId,
+      x: Math.max(0.05, Math.min(0.95, input.x)),
+      y: Math.max(0.05, Math.min(0.95, input.y)),
+      demand: Math.max(1, Math.round(input.demand)),
+      priority: input.priority,
+      clusterId: 0,
+      windowStart: input.windowStart,
+      windowEnd: input.windowEnd,
+      serviceTime: 10,
+      label: input.label.trim(),
+    };
+    const nextNodes = [...base.nodes, newNode];
+    const nextScale = Math.max(1, nextNodes.length - 1);
+    const nextGraph: ScenarioGraph = {
+      ...base,
+      nodeScale: nextScale,
+      nodes: nextNodes,
+    };
+    const nextParams = { ...state.params, nodeScale: nextScale };
+    set({ customGraph: nextGraph, params: nextParams, status: 'idle' });
+    annealWorkerClient.initScenario(
+      state.domain,
+      state.scenario.id,
+      nextParams,
+      state.disruptions,
+      nextGraph
+    );
+  },
+
+  updateShipment: (id, patch) => {
+    const state = get();
+    const base =
+      state.customGraph ??
+      annealWorkerClient.getLatestSnapshot()?.graph ??
+      generateScenarioGraph(
+        state.scenario.id,
+        state.params.nodeScale,
+        state.params.assetCount,
+        state.disruptions
+      );
+    const nextNodes = base.nodes.map((nd) =>
+      nd.id === id
+        ? {
+            ...nd,
+            ...patch,
+            x: patch.x !== undefined ? Math.max(0.05, Math.min(0.95, patch.x)) : nd.x,
+            y: patch.y !== undefined ? Math.max(0.05, Math.min(0.95, patch.y)) : nd.y,
+          }
+        : nd
+    );
+    const nextGraph: ScenarioGraph = { ...base, nodes: nextNodes };
+    set({ customGraph: nextGraph, status: 'idle' });
+    annealWorkerClient.initScenario(
+      state.domain,
+      state.scenario.id,
+      state.params,
+      state.disruptions,
+      nextGraph
+    );
+  },
+
+  deleteShipment: (id) => {
+    const state = get();
+    const base =
+      state.customGraph ??
+      annealWorkerClient.getLatestSnapshot()?.graph ??
+      generateScenarioGraph(
+        state.scenario.id,
+        state.params.nodeScale,
+        state.params.assetCount,
+        state.disruptions
+      );
+    const filtered = base.nodes.filter((nd) => nd.id !== id || nd.isDepot);
+    const reindexed = filtered.map((nd, idx) => ({ ...nd, id: idx }));
+    const nextScale = Math.max(1, reindexed.length - 1);
+    const nextGraph: ScenarioGraph = {
+      ...base,
+      nodeScale: nextScale,
+      nodes: reindexed,
+    };
+    const nextParams = { ...state.params, nodeScale: nextScale };
+    set({ customGraph: nextGraph, params: nextParams, status: 'idle' });
+    annealWorkerClient.initScenario(
+      state.domain,
+      state.scenario.id,
+      nextParams,
+      state.disruptions,
+      nextGraph
+    );
+  },
+
+  addVehicle: (input) => {
+    const state = get();
+    const nextIdx = state.fleet.length;
+    const newVeh: FleetVehicle = {
+      id: input.id.trim() || `TRUCK-${String(nextIdx + 1).padStart(2, '0')}`,
+      truckIndex: nextIdx,
+      type: input.type,
+      homeHubLabel: input.homeHubLabel,
+      maxCapacity: Math.max(20, Math.round(input.maxCapacity)),
+      fuelType: input.fuelType,
+      fuelEfficiencyKmPerL: Math.max(1, input.fuelEfficiencyKmPerL),
+      status: 'active',
+    };
+    const nextFleet = [...state.fleet, newVeh];
+    const activeCount = Math.max(
+      1,
+      nextFleet.filter((v) => v.status === 'active').length
+    );
+    const nextParams = { ...state.params, assetCount: activeCount };
+    set({ fleet: nextFleet, params: nextParams, status: 'idle' });
+    annealWorkerClient.initScenario(
+      state.domain,
+      state.scenario.id,
+      nextParams,
+      state.disruptions,
+      state.customGraph
+    );
+  },
+
+  updateVehicle: (id, patch) => {
+    const state = get();
+    const nextFleet = state.fleet.map((v) =>
+      v.id === id ? { ...v, ...patch } : v
+    );
+    const avgEff =
+      nextFleet.reduce((s, v) => s + v.fuelEfficiencyKmPerL, 0) /
+      Math.max(1, nextFleet.length);
+    set({ fleet: nextFleet, fuelEfficiencyKmPerL: Number(avgEff.toFixed(1)) });
+  },
+
+  toggleVehicleStatus: (id) => {
+    const state = get();
+    const nextFleet: FleetVehicle[] = state.fleet.map((v) =>
+      v.id === id
+        ? { ...v, status: v.status === 'active' ? 'maintenance' : 'active' }
+        : v
+    );
+    const activeCount = Math.max(
+      1,
+      nextFleet.filter((v) => v.status === 'active').length
+    );
+    const nextParams = { ...state.params, assetCount: activeCount };
+    set({ fleet: nextFleet, params: nextParams, status: 'idle' });
+    annealWorkerClient.initScenario(
+      state.domain,
+      state.scenario.id,
+      nextParams,
+      state.disruptions,
+      state.customGraph
+    );
+  },
+
+  applyUploadedDataset: (filename, rows) => {
+    const state = get();
+    const base = generateScenarioGraph(
+      state.scenario.id,
+      Math.max(50, rows.length),
+      state.params.assetCount,
+      state.disruptions
+    );
+    const depot = base.nodes[0];
+    const uploadedNodes: ScenarioNode[] = [
+      depot,
+      ...rows.map((r, idx) => {
+        const [wx, wy] = latLngToWorld(r.lat, r.lng, state.scenario.id);
+        return {
+          id: idx + 1,
+          x: wx,
+          y: wy,
+          demand: Math.max(1, Math.round(r.demand)),
+          priority: r.priority,
+          clusterId: idx % 4,
+          windowStart: r.windowStart,
+          windowEnd: r.windowEnd,
+          serviceTime: 10,
+          label: r.name,
+        };
+      }),
+    ];
+    const nextScale = Math.max(1, uploadedNodes.length - 1);
+    const nextGraph: ScenarioGraph = {
+      ...base,
+      nodeScale: nextScale,
+      nodes: uploadedNodes,
+    };
+    const nextParams = { ...state.params, nodeScale: nextScale };
+    set({
+      customGraph: nextGraph,
+      datasetSource: { kind: 'uploaded', filename, rowCount: rows.length },
+      params: nextParams,
+      status: 'idle',
+    });
+    annealWorkerClient.initScenario(
+      state.domain,
+      state.scenario.id,
+      nextParams,
+      state.disruptions,
+      nextGraph
+    );
+  },
+
+  resetToDemoDataset: () => {
+    const state = get();
+    const nextParams = {
+      ...state.params,
+      nodeScale: state.scenario.nodeCount,
+      assetCount: state.scenario.assetCount,
+    };
+    set({
+      customGraph: null,
+      datasetSource: { kind: 'demo', label: state.scenario.name },
+      fleet: buildInitialFleet(state.scenario.assetCount),
+      params: nextParams,
+      status: 'idle',
+      disruptions: [],
+    });
+    annealWorkerClient.initScenario(
+      state.domain,
+      state.scenario.id,
+      nextParams,
+      []
+    );
+  },
 }));

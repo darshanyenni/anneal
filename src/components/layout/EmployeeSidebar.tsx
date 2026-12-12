@@ -1,7 +1,8 @@
-import { ChevronDown, PanelLeftClose, X } from 'lucide-react';
+import { ChevronDown, PanelLeftClose, Upload, X } from 'lucide-react';
 import {
   DockDoorIcon,
   OverviewIcon,
+  ParcelIcon,
   RoutePathIcon,
   TruckIcon,
   WarehouseIcon,
@@ -44,10 +45,22 @@ const WORKSPACE_LINKS: Array<{
     accentClass: 'text-[var(--accent-bifurcation)]',
   },
   {
+    id: 'shipments',
+    label: 'Shipments',
+    icon: ParcelIcon,
+    accentClass: 'text-[var(--accent-quantum)]',
+  },
+  {
     id: 'fleet',
-    label: 'Fleet & Shipments',
+    label: 'Fleet',
     icon: TruckIcon,
     accentClass: 'text-[var(--accent-ground)]',
+  },
+  {
+    id: 'datasets',
+    label: 'Dataset Upload',
+    icon: Upload,
+    accentClass: 'text-[var(--accent-warehouse)]',
   },
 ];
 

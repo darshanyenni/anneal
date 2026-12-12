@@ -201,7 +201,8 @@ function initScenario(
   nextDomain: OptimizationDomain,
   nextScenarioId: string,
   nextParams: AnnealingParams,
-  nextDisruptions: DisruptionEvent[]
+  nextDisruptions: DisruptionEvent[],
+  customGraph?: ScenarioGraph | null
 ) {
   stopLoop();
   epoch = nextEpoch;
@@ -217,12 +218,18 @@ function initScenario(
   chaosEvents = [];
   lastRecovery = null;
 
-  graph = generateScenarioGraph(
-    scenarioId,
-    params.nodeScale,
-    params.assetCount,
-    disruptions
-  );
+  graph = customGraph
+    ? {
+        ...customGraph,
+        resourceCount: params.assetCount,
+        disruptions: disruptions.slice(),
+      }
+    : generateScenarioGraph(
+        scenarioId,
+        params.nodeScale,
+        params.assetCount,
+        disruptions
+      );
 
   routingSolver = null;
   warehouseSolver = null;
@@ -464,7 +471,8 @@ self.onmessage = (e: MessageEvent<WorkerCommand>) => {
           cmd.payload.domain,
           cmd.payload.scenarioId,
           cmd.payload.params,
-          cmd.payload.disruptions
+          cmd.payload.disruptions,
+          cmd.payload.customGraph
         );
         break;
 

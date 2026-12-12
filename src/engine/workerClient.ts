@@ -2,6 +2,7 @@ import type {
   AnnealingParams,
   DisruptionEvent,
   OptimizationDomain,
+  ScenarioGraph,
   WorkerCommand,
   WorkerEvent,
   WorkerSnapshot,
@@ -69,7 +70,8 @@ class AnnealWorkerClient {
     domain: OptimizationDomain,
     scenarioId: string,
     params: AnnealingParams,
-    disruptions: DisruptionEvent[]
+    disruptions: DisruptionEvent[],
+    customGraph?: ScenarioGraph | null
   ): number {
     this.currentEpoch += 1;
     this.post({
@@ -80,6 +82,7 @@ class AnnealWorkerClient {
         scenarioId,
         params,
         disruptions,
+        customGraph,
       },
     });
     return this.currentEpoch;

@@ -81,6 +81,21 @@ export interface DockResource {
   capacityWeight: number;
 }
 
+export interface FleetVehicle {
+  id: string;
+  truckIndex: number;
+  type: string;
+  homeHubLabel: string;
+  maxCapacity: number;
+  fuelType: string;
+  fuelEfficiencyKmPerL: number;
+  status: 'active' | 'maintenance';
+}
+
+export type DatasetSource =
+  | { kind: 'demo'; label: string }
+  | { kind: 'uploaded'; filename: string; rowCount: number };
+
 export interface ScenarioGraph {
   scenarioId: string;
   seed: number;
@@ -216,6 +231,7 @@ export type WorkerCommand =
         scenarioId: string;
         params: AnnealingParams;
         disruptions: DisruptionEvent[];
+        customGraph?: ScenarioGraph | null;
       };
     }
   | { type: 'START' }

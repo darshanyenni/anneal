@@ -32,7 +32,9 @@ const SECTION_TITLES: Record<EmployeeSection, string> = {
   routing: '01 Route Optimization',
   warehouse: '02 Hub & Warehouse Lattice',
   scheduling: '03 Dock & Wave Schedule',
-  fleet: 'Fleet & Shipments',
+  shipments: 'Shipment Management',
+  fleet: 'Fleet Management',
+  datasets: 'Dataset Upload & Export',
 };
 
 const VIEW_PRESETS = [
