@@ -377,11 +377,11 @@ export function drawDisruptions(
     ctx.save();
     ctx.beginPath();
     ctx.arc(px, py, radPx, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(${theme.classicalRgb}, ${theme.isDark ? 0.12 : 0.08})`;
+    ctx.fillStyle = 'rgba(228, 91, 98, 0.12)';
     ctx.fill();
     ctx.clip();
 
-    ctx.strokeStyle = `rgba(${theme.classicalRgb}, 0.26)`;
+    ctx.strokeStyle = 'rgba(228, 91, 98, 0.28)';
     ctx.lineWidth = 1;
     const spacing = 10;
     for (let offset = -radPx * 2; offset < radPx * 2; offset += spacing) {
@@ -397,30 +397,40 @@ export function drawDisruptions(
     ctx.beginPath();
     ctx.arc(px, py, radPx * pulse, 0, Math.PI * 2);
     ctx.setLineDash([4, 3]);
-    ctx.strokeStyle = theme.classical;
-    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = '#E45B62';
+    ctx.lineWidth = 1.4;
     ctx.stroke();
 
+    // Red Disruption warning triangle
     ctx.setLineDash([]);
-    ctx.fillStyle = theme.surface;
-    ctx.strokeStyle = theme.classical;
-    ctx.lineWidth = 1.5;
+    ctx.fillStyle = '#E45B62';
+    ctx.strokeStyle = theme.surface;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.arc(px, py, 5, 0, Math.PI * 2);
+    ctx.moveTo(px, py - 8);
+    ctx.lineTo(px + 8, py + 6);
+    ctx.lineTo(px - 8, py + 6);
+    ctx.closePath();
     ctx.fill();
     ctx.stroke();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 8px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('!', px, py + 1.5);
 
     ctx.font = '600 9px "JetBrains Mono", monospace';
     const textW = ctx.measureText(d.label).width + 10;
     ctx.fillStyle = theme.surface;
-    ctx.fillRect(px - textW / 2, py + 9, textW, 15);
-    ctx.strokeStyle = `rgba(${theme.classicalRgb}, 0.55)`;
+    ctx.fillRect(px - textW / 2, py + 10, textW, 15);
+    ctx.strokeStyle = 'rgba(228, 91, 98, 0.65)';
     ctx.lineWidth = 1;
-    ctx.strokeRect(px - textW / 2, py + 9, textW, 15);
-    ctx.fillStyle = theme.classical;
+    ctx.strokeRect(px - textW / 2, py + 10, textW, 15);
+    ctx.fillStyle = '#E45B62';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(d.label, px, py + 16.5);
+    ctx.fillText(d.label, px, py + 17.5);
     ctx.restore();
   }
 }

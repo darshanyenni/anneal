@@ -122,12 +122,20 @@ export type EmployeeSection =
   | 'warehouse'
   | 'scheduling'
   | 'fleet';
+export type RouteViewMode = 'network' | 'map';
 
 interface SimulationStore {
   viewMode: ViewMode;
   activeSection: EmployeeSection;
   sidebarOpen: boolean;
   activeOverlay: ActiveOverlay;
+  routeViewMode: RouteViewMode;
+  selectedTruckId: number | null;
+  hiddenTruckIds: number[];
+  fuelPricePerL: number;
+  fuelEfficiencyKmPerL: number;
+  avgSpeedKmh: number;
+  stopDwellMin: number;
   domain: OptimizationDomain;
   algorithm: SolverAlgorithm;
   scenario: ScenarioPreset;
@@ -168,6 +176,12 @@ interface SimulationStore {
   setOscilloscopePinned: (pinned: boolean) => void;
   setActiveSection: (section: EmployeeSection) => void;
   setSidebarOpen: (open: boolean) => void;
+  setRouteViewMode: (mode: RouteViewMode) => void;
+  setSelectedTruckId: (truckId: number | null) => void;
+  toggleTruckVisibility: (truckId: number) => void;
+  setAllTrucksVisible: (visible: boolean) => void;
+  setFuelPricePerL: (price: number) => void;
+  setFuelEfficiencyKmPerL: (kmPerL: number) => void;
 }
 
 const CHAOS_PREFIX: Record<ChaosTool, string> = {
@@ -193,6 +207,13 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   activeSection: urlHydration?.domain ? urlHydration.domain : 'overview',
   sidebarOpen: isWideNav,
   activeOverlay: 'none',
+  routeViewMode: 'network',
+  selectedTruckId: null,
+  hiddenTruckIds: [],
+  fuelPricePerL: 1.45,
+  fuelEfficiencyKmPerL: 6.5,
+  avgSpeedKmh: 42,
+  stopDwellMin: 8,
   domain: urlHydration?.domain ?? initialScenario.domainFocus,
   algorithm: 'sqa',
   scenario: initialScenario,
@@ -344,7 +365,13 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       scaleDebounceTimer = null;
     }
     const { scenario, params, disruptions } = get();
-    set({ domain, activeSection: domain, status: 'idle' });
+    set({
+      domain,
+      activeSection: domain,
+      status: 'idle',
+      selectedTruckId: null,
+      hiddenTruckIds: [],
+    });
     annealWorkerClient.initScenario(domain, scenario.id, params, disruptions);
   },
 
@@ -368,6 +395,8 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       status: 'idle',
       disruptions: [],
       armedChaosTool: null,
+      selectedTruckId: null,
+      hiddenTruckIds: [],
       params: nextParams,
     });
     annealWorkerClient.initScenario(found.domainFocus, found.id, nextParams, []);
@@ -489,4 +518,27 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     }
   },
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
+  setRouteViewMode: (routeViewMode) => set({ routeViewMode }),
+  setSelectedTruckId: (selectedTruckId) =>
+    set((s) => ({
+      selectedTruckId: s.selectedTruckId === selectedTruckId ? null : selectedTruckId,
+    })),
+  toggleTruckVisibility: (truckId) =>
+    set((s) => ({
+      hiddenTruckIds: s.hiddenTruckIds.includes(truckId)
+        ? s.hiddenTruckIds.filter((id) => id !== truckId)
+        : [...s.hiddenTruckIds, truckId],
+    })),
+  setAllTrucksVisible: (visible) => {
+    if (visible) {
+      set({ hiddenTruckIds: [] });
+    } else {
+      const count = get().params.assetCount;
+      set({ hiddenTruckIds: Array.from({ length: count }, (_, i) => i) });
+    }
+  },
+  setFuelPricePerL: (fuelPricePerL) =>
+    set({ fuelPricePerL: Math.max(0.1, Math.min(20, fuelPricePerL)) }),
+  setFuelEfficiencyKmPerL: (fuelEfficiencyKmPerL) =>
+    set({ fuelEfficiencyKmPerL: Math.max(0.5, Math.min(40, fuelEfficiencyKmPerL)) }),
 }));

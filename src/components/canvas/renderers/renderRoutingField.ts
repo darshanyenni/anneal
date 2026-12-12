@@ -6,6 +6,7 @@ import {
 import type {
   RoutingSolution,
   ScenarioGraph,
+  SimulationStatus,
 } from '@/types/simulation';
 
 function segmentsIntersectPx(
@@ -28,6 +29,203 @@ function segmentsIntersectPx(
   return null;
 }
 
+export interface TruckPixelPos {
+  truckIdx: number;
+  px: number;
+  py: number;
+}
+
+export function computeTruckPositionsPx(
+  graph: ScenarioGraph,
+  solution: RoutingSolution,
+  mapper: ViewportMapper,
+  simStatus: SimulationStatus,
+  timeMs: number
+): TruckPixelPos[] {
+  const nodes = graph.nodes;
+  if (nodes.length === 0) return [];
+  const depot = nodes[0];
+  const dx0 = mapper.toPxX(depot.x);
+  const dy0 = mapper.toPxY(depot.y);
+  const out: TruckPixelPos[] = [];
+
+  for (let r = 0; r < solution.routes.length; r++) {
+    const route = solution.routes[r];
+    if (route.length === 0) continue;
+
+    if (simStatus === 'idle') {
+      const angle = (r / Math.max(1, solution.routes.length)) * Math.PI * 2;
+      out.push({
+        truckIdx: r,
+        px: dx0 + Math.cos(angle) * 18,
+        py: dy0 + Math.sin(angle) * 18,
+      });
+      continue;
+    }
+
+    const pts: Array<[number, number]> = [[dx0, dy0]];
+    for (let i = 0; i < route.length; i++) {
+      const nd = nodes[route[i]];
+      if (nd) pts.push([mapper.toPxX(nd.x), mapper.toPxY(nd.y)]);
+    }
+    pts.push([dx0, dy0]);
+
+    if (pts.length < 2) {
+      out.push({ truckIdx: r, px: dx0, py: dy0 });
+      continue;
+    }
+
+    const t = ((timeMs * 0.00011 + r * 0.13) % 1 + 1) % 1;
+    const scaled = t * (pts.length - 1);
+    const idx = Math.min(pts.length - 2, Math.floor(scaled));
+    const frac = scaled - idx;
+    const p0 = pts[idx];
+    const p1 = pts[idx + 1];
+    out.push({
+      truckIdx: r,
+      px: p0[0] + (p1[0] - p0[0]) * frac,
+      py: p0[1] + (p1[1] - p0[1]) * frac,
+    });
+  }
+
+  return out;
+}
+
+function drawWarehouseSymbol(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  label: string,
+  loadText: string,
+  theme: CanvasTheme
+) {
+  ctx.save();
+  // Status ring (Teal #22B8A5)
+  ctx.beginPath();
+  ctx.arc(x, y, 16, 0, Math.PI * 2);
+  ctx.fillStyle = theme.isDark ? 'rgba(34, 184, 165, 0.14)' : 'rgba(13, 148, 136, 0.10)';
+  ctx.fill();
+  ctx.strokeStyle = '#22B8A5';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  // Warehouse building silhouette
+  ctx.fillStyle = theme.surface;
+  ctx.strokeStyle = '#22B8A5';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(x - 9, y + 7);
+  ctx.lineTo(x - 9, y - 3);
+  ctx.lineTo(x, y - 8);
+  ctx.lineTo(x + 9, y - 3);
+  ctx.lineTo(x + 9, y + 7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Two loading bays
+  ctx.fillStyle = '#22B8A5';
+  ctx.fillRect(x - 5.5, y + 1, 4, 6);
+  ctx.fillRect(x + 1.5, y + 1, 4, 6);
+
+  // Label + load badge
+  ctx.font = '600 9px "JetBrains Mono", monospace';
+  const badge = `${label} · ${loadText}`;
+  const tw = ctx.measureText(badge).width + 10;
+  ctx.fillStyle = theme.surface;
+  ctx.fillRect(x - tw / 2, y + 18, tw, 15);
+  ctx.strokeStyle = 'rgba(34, 184, 165, 0.6)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x - tw / 2, y + 18, tw, 15);
+  ctx.fillStyle = theme.inkPrimary;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(badge, x, y + 25.5);
+  ctx.restore();
+}
+
+function drawTruckSymbol(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  truckNum: number,
+  selected: boolean,
+  overloaded: boolean,
+  theme: CanvasTheme
+) {
+  ctx.save();
+  const bodyColor = overloaded ? '#E45B62' : '#36B37E';
+
+  // Badge pill behind truck
+  ctx.fillStyle = theme.surface;
+  ctx.strokeStyle = selected ? '#3984F6' : bodyColor;
+  ctx.lineWidth = selected ? 2 : 1.4;
+  ctx.beginPath();
+  ctx.roundRect(x - 12, y - 9, 24, 17, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  // Truck cargo box + cab silhouette
+  ctx.fillStyle = bodyColor;
+  ctx.fillRect(x - 8, y - 5, 10, 7);
+  ctx.fillRect(x + 2.5, y - 3, 5, 5);
+  ctx.fillStyle = theme.inkPrimary;
+  ctx.beginPath();
+  ctx.arc(x - 4.5, y + 4, 1.8, 0, Math.PI * 2);
+  ctx.arc(x + 4.5, y + 4, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Small truck number tag
+  ctx.font = '600 8px "JetBrains Mono", monospace';
+  ctx.fillStyle = theme.inkPrimary;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(`T${truckNum}`, x, y - 10);
+  ctx.restore();
+}
+
+function drawCustomerPin(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  stopSeq: number | null,
+  priority: number,
+  highlighted: boolean,
+  activeColor: string,
+  theme: CanvasTheme
+) {
+  ctx.save();
+  if (highlighted && stopSeq !== null) {
+    // Numbered delivery stop badge
+    ctx.beginPath();
+    ctx.arc(x, y, 8.5, 0, Math.PI * 2);
+    ctx.fillStyle = activeColor;
+    ctx.fill();
+    ctx.strokeStyle = theme.surface;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.font = '700 8.5px "JetBrains Mono", monospace';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(stopSeq), x, y + 0.5);
+  } else {
+    // Crisp location pin / diamond marker
+    const r = priority === 3 ? 4.8 : 3.6;
+    ctx.beginPath();
+    ctx.arc(x, y - 1, r, Math.PI * 0.85, Math.PI * 2.15);
+    ctx.lineTo(x, y + r + 2.5);
+    ctx.closePath();
+    ctx.fillStyle = priority === 3 ? '#F3B84B' : theme.surface;
+    ctx.fill();
+    ctx.strokeStyle = theme.inkPrimary;
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function renderRoutingField(
   ctx: CanvasRenderingContext2D,
   mode: 'classical' | 'quantum',
@@ -38,25 +236,34 @@ export function renderRoutingField(
   trotterSpread: number,
   showGhosts: boolean,
   timeMs: number,
-  theme: CanvasTheme
+  theme: CanvasTheme,
+  options?: {
+    selectedTruckId?: number | null;
+    hiddenTruckIds?: number[];
+    simStatus?: SimulationStatus;
+  }
 ) {
   const nodes = graph.nodes;
   if (nodes.length === 0) return;
   const depot = nodes[0];
   const dx0 = mapper.toPxX(depot.x);
   const dy0 = mapper.toPxY(depot.y);
+  const selectedTruckId = options?.selectedTruckId ?? null;
+  const hiddenTruckIds = options?.hiddenTruckIds ?? [];
+  const simStatus = options?.simStatus ?? 'idle';
 
   // 1. Quantum Trotter Superposition Ghosts (when enabled)
   if (mode === 'quantum' && showGhosts && solution.replicaGhosts.length > 0) {
     const ghostAlpha = Math.max(
       0.04,
-      Math.min(theme.isDark ? 0.24 : 0.18, 0.06 + trotterSpread * 0.16)
+      Math.min(theme.isDark ? 0.22 : 0.16, 0.06 + trotterSpread * 0.14)
     );
     ctx.strokeStyle = `rgba(${theme.quantumRgb}, ${ghostAlpha.toFixed(3)})`;
     ctx.lineWidth = 1;
     for (let g = 0; g < solution.replicaGhosts.length; g++) {
       const ghostRoutes = solution.replicaGhosts[g];
       for (let r = 0; r < ghostRoutes.length; r++) {
+        if (hiddenTruckIds.includes(r)) continue;
         const route = ghostRoutes[r];
         if (route.length === 0) continue;
         ctx.beginPath();
@@ -71,29 +278,34 @@ export function renderRoutingField(
     }
   }
 
-  // 2. Primary Routes with smooth Cobalt -> Emerald lerp
+  // 2. Primary Routes with Classical (#F28B45) vs Quantum (#3984F6 -> #36B37E)
   const activeColor =
     mode === 'classical'
       ? theme.classical
       : lerpColorRgb(theme.quantumRgb, theme.groundRgb, convergeBlend);
 
-  ctx.save();
-  ctx.strokeStyle = activeColor;
-  ctx.lineWidth = mode === 'classical' ? 1.4 : 1.75;
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-
-  if (mode === 'quantum' && theme.isDark) {
-    ctx.shadowColor =
-      convergeBlend > 0.5 ? theme.groundGlow : theme.quantumGlow;
-    ctx.shadowBlur = 8;
-  }
-
+  const selectedStopSeq = new Map<number, number>();
   const edgeList: [number, number, number, number][] = [];
 
   for (let r = 0; r < solution.routes.length; r++) {
     const route = solution.routes[r];
     if (route.length === 0) continue;
+
+    if (selectedTruckId === r) {
+      route.forEach((nid, idx) => selectedStopSeq.set(nid, idx + 1));
+    }
+
+    if (hiddenTruckIds.includes(r)) continue;
+
+    const isSelected = selectedTruckId === r;
+    const dimOthers = selectedTruckId !== null && !isSelected;
+
+    ctx.save();
+    ctx.strokeStyle = activeColor;
+    ctx.globalAlpha = dimOthers ? 0.2 : isSelected ? 1 : 0.85;
+    ctx.lineWidth = isSelected ? 2.8 : mode === 'classical' ? 1.4 : 1.75;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
 
     ctx.beginPath();
     ctx.moveTo(dx0, dy0);
@@ -114,27 +326,12 @@ export function renderRoutingField(
     }
     ctx.lineTo(dx0, dy0);
     ctx.stroke();
-
-    if (mode === 'quantum' && route.length > 0) {
-      const firstNd = nodes[route[0]];
-      if (firstNd) {
-        const t = (timeMs * 0.00045 + r * 0.17) % 1;
-        const fx = mapper.toPxX(firstNd.x);
-        const fy = mapper.toPxY(firstNd.y);
-        const mx = dx0 + (fx - dx0) * t;
-        const my = dy0 + (fy - dy0) * t;
-        ctx.fillStyle = activeColor;
-        ctx.beginPath();
-        ctx.arc(mx, my, 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
+    ctx.restore();
   }
-  ctx.restore();
 
   // 3. Classical Route Crossing '×' Markers
   if (mode === 'classical' && edgeList.length > 2) {
-    ctx.strokeStyle = theme.classical;
+    ctx.strokeStyle = '#E45B62';
     ctx.lineWidth = 1.25;
     let marked = 0;
     for (let i = 0; i < edgeList.length && marked < 36; i++) {
@@ -155,47 +352,57 @@ export function renderRoutingField(
     }
   }
 
-  // 4. Demand Nodes (sized 2.5px - 6px)
+  // 4. Customer Location-Pin Markers (with numbered stop badges when selected)
   for (let i = 1; i < nodes.length; i++) {
     const nd = nodes[i];
     const px = mapper.toPxX(nd.x);
     const py = mapper.toPxY(nd.y);
-    const r = 2.5 + Math.min(3.5, (nd.demand / 18) * 3.5);
-
-    ctx.beginPath();
-    ctx.arc(px, py, r, 0, Math.PI * 2);
-    ctx.fillStyle = theme.isDark ? '#1E2534' : theme.surface;
-    ctx.fill();
-    ctx.strokeStyle = theme.inkPrimary;
-    ctx.lineWidth = 1.1;
-    ctx.stroke();
-
-    if (nd.priority === 3) {
-      ctx.beginPath();
-      ctx.arc(px, py, 1.35, 0, Math.PI * 2);
-      ctx.fillStyle = activeColor;
-      ctx.fill();
-    }
+    const stopSeq = selectedStopSeq.get(i) ?? null;
+    drawCustomerPin(
+      ctx,
+      px,
+      py,
+      stopSeq,
+      nd.priority,
+      stopSeq !== null,
+      activeColor,
+      theme
+    );
   }
 
-  // 5. Primary Depot (double-bordered architectural square with crosshairs)
-  ctx.save();
-  ctx.fillStyle = theme.surface;
-  ctx.strokeStyle = theme.inkPrimary;
-  ctx.lineWidth = 1.5;
-  ctx.fillRect(dx0 - 7, dy0 - 7, 14, 14);
-  ctx.strokeRect(dx0 - 7, dy0 - 7, 14, 14);
-  ctx.strokeStyle = activeColor;
-  ctx.lineWidth = 1.1;
-  ctx.strokeRect(dx0 - 4, dy0 - 4, 8, 8);
-  ctx.beginPath();
-  ctx.moveTo(dx0 - 10, dy0);
-  ctx.lineTo(dx0 + 10, dy0);
-  ctx.moveTo(dx0, dy0 - 10);
-  ctx.lineTo(dx0, dy0 + 10);
-  ctx.strokeStyle = theme.isDark
-    ? 'rgba(243, 245, 248, 0.35)'
-    : 'rgba(17, 19, 21, 0.35)';
-  ctx.stroke();
-  ctx.restore();
+  // 5. Primary Warehouse / Depot Symbol (Teal #22B8A5)
+  const totalDemand = nodes.slice(1).reduce((s, n) => s + n.demand, 0);
+  const cap = solution.vehicleCapacity ?? 120;
+  const totalFleetCap = Math.max(1, solution.routes.length * cap);
+  drawWarehouseSymbol(
+    ctx,
+    dx0,
+    dy0,
+    depot.label || 'DEPOT',
+    `${totalDemand}/${totalFleetCap}u`,
+    theme
+  );
+
+  // 6. Delivery Truck Symbols (at depot when idle, animated along route during simulation)
+  const truckPositions = computeTruckPositionsPx(
+    graph,
+    solution,
+    mapper,
+    simStatus,
+    timeMs
+  );
+  for (const tp of truckPositions) {
+    if (hiddenTruckIds.includes(tp.truckIdx)) continue;
+    const route = solution.routes[tp.truckIdx] ?? [];
+    const load = route.reduce((s, nid) => s + (nodes[nid]?.demand ?? 0), 0);
+    drawTruckSymbol(
+      ctx,
+      tp.px,
+      tp.py,
+      tp.truckIdx + 1,
+      selectedTruckId === tp.truckIdx,
+      load > cap,
+      theme
+    );
+  }
 }

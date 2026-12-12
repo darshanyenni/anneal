@@ -103,6 +103,7 @@ export interface RoutingSolution {
   routeCrossings: number;
   fleetUtilizationPct: number;
   capacityViolations: number;
+  vehicleCapacity?: number;
 }
 
 export interface WarehouseSolution {

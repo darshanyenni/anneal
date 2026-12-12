@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { GripVertical } from 'lucide-react';
+import { GripVertical, X } from 'lucide-react';
 import {
   createViewportMapper,
   drawDisruptions,
@@ -8,7 +8,10 @@ import {
   getCanvasTheme,
   setupHiDpiCanvas,
 } from '@/components/canvas/canvasUtils';
-import { renderRoutingField } from '@/components/canvas/renderers/renderRoutingField';
+import {
+  computeTruckPositionsPx,
+  renderRoutingField,
+} from '@/components/canvas/renderers/renderRoutingField';
 import { renderSchedulingResonance } from '@/components/canvas/renderers/renderSchedulingResonance';
 import { renderWarehouseLattice } from '@/components/canvas/renderers/renderWarehouseLattice';
 import { annealWorkerClient } from '@/engine/workerClient';
@@ -258,6 +261,11 @@ export function BlueprintStage() {
 
   const [isDraggingCurtain, setIsDraggingCurtain] = useState(false);
   const [hoverInfo, setHoverInfo] = useState<HoverInspection | null>(null);
+  const [selectedEntity, setSelectedEntity] = useState<{
+    title: string;
+    subtitle: string;
+    rows: Array<{ label: string; value: string; warn?: boolean }>;
+  } | null>(null);
 
   const {
     phaseCurtain,
@@ -265,6 +273,9 @@ export function BlueprintStage() {
     armedChaosTool,
     toggleChaosTool,
     detonateChaos,
+    setSelectedTruckId,
+    avgSpeedKmh,
+    stopDwellMin,
   } = useSimulationStore();
 
   useEffect(() => {
@@ -323,12 +334,18 @@ export function BlueprintStage() {
             const { graph, classicalSolution, quantumSolution, trotterSpread } = snap;
             const ghostsOn = store.showGhosts;
 
+            const routeOpts = {
+              selectedTruckId: store.selectedTruckId,
+              hiddenTruckIds: store.hiddenTruckIds,
+              simStatus: store.status,
+            };
+
             ctx.save();
             ctx.beginPath();
             ctx.rect(0, 0, curtainPx, height);
             ctx.clip();
             if (snap.domain === 'routing' && classicalSolution.kind === 'routing') {
-              renderRoutingField(ctx, 'classical', graph, classicalSolution, mapper, 0, trotterSpread, false, timeMs, theme);
+              renderRoutingField(ctx, 'classical', graph, classicalSolution, mapper, 0, trotterSpread, false, timeMs, theme, routeOpts);
             } else if (snap.domain === 'warehouse' && classicalSolution.kind === 'warehouse') {
               renderWarehouseLattice(ctx, 'classical', graph, classicalSolution, mapper, 0, false, timeMs, theme);
             } else if (snap.domain === 'scheduling' && classicalSolution.kind === 'scheduling') {
@@ -341,7 +358,7 @@ export function BlueprintStage() {
             ctx.rect(curtainPx, 0, width - curtainPx, height);
             ctx.clip();
             if (snap.domain === 'routing' && quantumSolution.kind === 'routing') {
-              renderRoutingField(ctx, 'quantum', graph, quantumSolution, mapper, blend, trotterSpread, ghostsOn, timeMs, theme);
+              renderRoutingField(ctx, 'quantum', graph, quantumSolution, mapper, blend, trotterSpread, ghostsOn, timeMs, theme, routeOpts);
             } else if (snap.domain === 'warehouse' && quantumSolution.kind === 'warehouse') {
               renderWarehouseLattice(ctx, 'quantum', graph, quantumSolution, mapper, blend, ghostsOn, timeMs, theme);
             } else if (snap.domain === 'scheduling' && quantumSolution.kind === 'scheduling') {
@@ -522,13 +539,129 @@ export function BlueprintStage() {
       return;
     }
 
+    // Click inspection for Trucks, Warehouse & Customers in Route Optimization
+    const snap = annealWorkerClient.getLatestSnapshot();
+    if (
+      snap &&
+      snap.graph &&
+      snap.domain === 'routing' &&
+      snap.quantumSolution.kind === 'routing' &&
+      snap.classicalSolution.kind === 'routing'
+    ) {
+      const mapper = createViewportMapper(rect.width, rect.height);
+      const isClassicalSide = px < (phaseCurtain / 100) * rect.width;
+      const sol = isClassicalSide ? snap.classicalSolution : snap.quantumSolution;
+      const sideLabel = isClassicalSide ? 'Classical Heuristic' : 'Quantum-Inspired SQA';
+      const cap = sol.vehicleCapacity ?? 120;
+      const nodes = snap.graph.nodes;
+
+      // 1. Check Truck Markers
+      const trucks = computeTruckPositionsPx(
+        snap.graph,
+        sol,
+        mapper,
+        snap.status,
+        performance.now()
+      );
+      for (const tp of trucks) {
+        if (Math.hypot(px - tp.px, py - tp.py) < 16) {
+          const route = sol.routes[tp.truckIdx] ?? [];
+          const load = route.reduce((s, nid) => s + (nodes[nid]?.demand ?? 0), 0);
+          let dist = 0;
+          let prev = nodes[0];
+          for (const nid of route) {
+            const nd = nodes[nid];
+            if (!nd) continue;
+            dist += Math.hypot(prev.x - nd.x, prev.y - nd.y) * 140;
+            prev = nd;
+          }
+          dist += Math.hypot(prev.x - nodes[0].x, prev.y - nodes[0].y) * 140;
+          const estHours =
+            dist / Math.max(1, avgSpeedKmh) + (route.length * stopDwellMin) / 60;
+          const remaining = cap - load;
+          setSelectedTruckId(tp.truckIdx);
+          setSelectedEntity({
+            title: `TRUCK-${String(tp.truckIdx + 1).padStart(2, '0')}`,
+            subtitle: `${sideLabel} · ${snap.status === 'idle' ? 'At Depot' : 'Simulated Movement'}`,
+            rows: [
+              { label: 'Capacity / Load', value: `${cap}u / ${load}u`, warn: load > cap },
+              { label: 'Remaining Cap', value: `${remaining}u`, warn: remaining < 0 },
+              { label: 'Route Distance', value: `${dist.toFixed(1)} km` },
+              { label: 'Est. Delivery Time', value: `${estHours.toFixed(1)} hrs` },
+              {
+                label: `Stops (${route.length})`,
+                value:
+                  route
+                    .slice(0, 5)
+                    .map((id) => `#${id}`)
+                    .join(' → ') + (route.length > 5 ? '…' : ''),
+              },
+            ],
+          });
+          return;
+        }
+      }
+
+      // 2. Check Warehouse / Depot
+      if (nodes[0]) {
+        const dx = mapper.toPxX(nodes[0].x);
+        const dy = mapper.toPxY(nodes[0].y);
+        if (Math.hypot(px - dx, py - dy) < 20) {
+          const totalDemand = nodes.slice(1).reduce((s, n) => s + n.demand, 0);
+          const activeTrucks = sol.routes.filter((r) => r.length > 0).length;
+          setSelectedEntity({
+            title: `WAREHOUSE · ${nodes[0].label || 'DEPOT'}`,
+            subtitle: sideLabel,
+            rows: [
+              { label: 'Active Trucks', value: `${activeTrucks} / ${sol.routes.length}` },
+              { label: 'Total Outgoing Load', value: `${totalDemand}u` },
+              { label: 'Fleet Utilization', value: `${sol.fleetUtilizationPct.toFixed(1)}%` },
+              {
+                label: 'Capacity Violations',
+                value: String(sol.capacityViolations),
+                warn: sol.capacityViolations > 0,
+              },
+            ],
+          });
+          return;
+        }
+      }
+
+      // 3. Check Customer Stops
+      for (let i = 1; i < nodes.length; i++) {
+        const nd = nodes[i];
+        const nx = mapper.toPxX(nd.x);
+        const ny = mapper.toPxY(nd.y);
+        if (Math.hypot(px - nx, py - ny) < 12) {
+          const rIdx = sol.routes.findIndex((r) => r.includes(i));
+          const seq = rIdx >= 0 ? sol.routes[rIdx].indexOf(i) + 1 : -1;
+          setSelectedEntity({
+            title: `${nd.label} (Stop #${nd.id})`,
+            subtitle: sideLabel,
+            rows: [
+              { label: 'Demand', value: `${nd.demand}u` },
+              { label: 'Priority', value: `P${nd.priority}` },
+              {
+                label: 'Assigned Truck',
+                value: rIdx >= 0 ? `TRUCK-${String(rIdx + 1).padStart(2, '0')}` : 'Unassigned',
+              },
+              { label: 'Stop Sequence', value: seq > 0 ? `#${seq}` : '—' },
+              { label: 'Status', value: snap.status === 'converged' ? 'Scheduled' : 'Pending' },
+            ],
+          });
+          return;
+        }
+      }
+      setSelectedEntity(null);
+    }
+
     // Tap inspection for touch / click when not armed
     const hit = findHoverTarget(
       px,
       py,
       rect.width,
       rect.height,
-      annealWorkerClient.getLatestSnapshot()
+      snap
     );
     hoverRef.current = hit;
     setHoverInfo(hit);
@@ -638,7 +771,7 @@ export function BlueprintStage() {
       </div>
 
       {/* Clamped Hover / Tap Reticle Inspector Floating Card */}
-      {hoverInfo && !armedChaosTool && (
+      {hoverInfo && !armedChaosTool && !selectedEntity && (
         <div
           style={{ left: tooltipLeft, top: tooltipTop }}
           className="pointer-events-none absolute z-35 w-[202px] rounded-lg border border-[var(--ink-primary)]/80 bg-[var(--bg-surface)]/95 p-2 shadow-lg backdrop-blur-md"
@@ -651,6 +784,52 @@ export function BlueprintStage() {
           </div>
           <div className="font-tabular text-[10px] text-[var(--accent-quantum)] truncate">
             {hoverInfo.quantumLine}
+          </div>
+        </div>
+      )}
+
+      {/* Clickable Warehouse / Truck / Customer Detail Card */}
+      {selectedEntity && !armedChaosTool && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="absolute bottom-3 right-3 z-40 w-[256px] rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 shadow-lg space-y-2"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="font-mono text-[12px] font-semibold text-[var(--ink-primary)] truncate">
+                {selectedEntity.title}
+              </div>
+              <div className="font-mono text-[10px] text-[var(--ink-secondary)] truncate">
+                {selectedEntity.subtitle}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedEntity(null)}
+              className="p-1 rounded text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer"
+              aria-label="Close Entity Inspector"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="space-y-1 border-t border-[var(--border-hairline)] pt-2">
+            {selectedEntity.rows.map((row) => (
+              <div
+                key={row.label}
+                className="flex items-center justify-between gap-2 font-tabular text-[11px]"
+              >
+                <span className="text-[var(--ink-secondary)]">{row.label}</span>
+                <span
+                  className={
+                    row.warn
+                      ? 'font-semibold text-[var(--accent-disruption)]'
+                      : 'font-medium text-[var(--ink-primary)]'
+                  }
+                >
+                  {row.value}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
       )}

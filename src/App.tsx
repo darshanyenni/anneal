@@ -7,6 +7,7 @@ import { BlueprintStage } from '@/components/canvas/BlueprintStage';
 import { FixedControlBar } from '@/components/deck/FixedControlBar';
 import { OperationsOverview } from '@/components/sections/OperationsOverview';
 import { FleetShipmentsView } from '@/components/sections/FleetShipmentsView';
+import { RouteOptimizationWorkspace } from '@/components/sections/RouteOptimizationWorkspace';
 import { TelemetrySheet } from '@/components/layout/TelemetrySheet';
 import { BenchmarkModal } from '@/components/modals/BenchmarkModal';
 import { HamiltonianArchitectDrawer } from '@/components/architect/HamiltonianArchitectDrawer';
@@ -22,11 +23,6 @@ function Workbench() {
     initEngine();
   }, [initEngine]);
 
-  const isOptimizationView =
-    activeSection === 'routing' ||
-    activeSection === 'warehouse' ||
-    activeSection === 'scheduling';
-
   return (
     <div className="h-[100dvh] w-[100dvw] overflow-hidden flex bg-[var(--bg-canvas)] text-[var(--ink-primary)] relative">
       {/* Left Collapsible Employee Sidebar */}
@@ -39,7 +35,10 @@ function Workbench() {
         <div className="flex-1 min-h-0 flex relative overflow-hidden">
           {activeSection === 'overview' && <OperationsOverview />}
           {activeSection === 'fleet' && <FleetShipmentsView />}
-          {isOptimizationView && <BlueprintStage />}
+          {activeSection === 'routing' && <RouteOptimizationWorkspace />}
+          {(activeSection === 'warehouse' || activeSection === 'scheduling') && (
+            <BlueprintStage />
+          )}
         </div>
 
         <FixedControlBar />

@@ -1,0 +1,269 @@
+import { useEffect, useState } from 'react';
+import { Eye, EyeOff, Fuel, Globe, Network } from 'lucide-react';
+import { BlueprintStage } from '@/components/canvas/BlueprintStage';
+import { RouteLeafletMap } from '@/components/map/RouteLeafletMap';
+import { TruckIcon } from '@/components/icons/LogisticsIcons';
+import { annealWorkerClient } from '@/engine/workerClient';
+import { useSimulationStore } from '@/store/useSimulationStore';
+import type { WorkerSnapshot } from '@/types/simulation';
+import { cn } from '@/lib/utils';
+
+export function RouteOptimizationWorkspace() {
+  const {
+    routeViewMode,
+    setRouteViewMode,
+    selectedTruckId,
+    setSelectedTruckId,
+    hiddenTruckIds,
+    toggleTruckVisibility,
+    setAllTrucksVisible,
+    fuelPricePerL,
+    setFuelPricePerL,
+    fuelEfficiencyKmPerL,
+    setFuelEfficiencyKmPerL,
+    avgSpeedKmh,
+    stopDwellMin,
+    phaseCurtain,
+  } = useSimulationStore();
+
+  const [snapshot, setSnapshot] = useState<WorkerSnapshot | null>(() =>
+    annealWorkerClient.getLatestSnapshot()
+  );
+  const [fuelEditOpen, setFuelEditOpen] = useState(false);
+
+  useEffect(() => {
+    return annealWorkerClient.subscribe((s) => setSnapshot(s));
+  }, []);
+
+  const isClassicalFocused = phaseCurtain >= 75;
+  const qSol =
+    snapshot?.quantumSolution.kind === 'routing' ? snapshot.quantumSolution : null;
+  const cSol =
+    snapshot?.classicalSolution.kind === 'routing' ? snapshot.classicalSolution : null;
+  const activeSol = isClassicalFocused ? cSol : qSol;
+  const graph = snapshot?.graph;
+  const nodes = graph?.nodes ?? [];
+
+  const totalStops = Math.max(0, nodes.length - 1);
+  const totalDemand = nodes.slice(1).reduce((sum, n) => sum + n.demand, 0);
+  const routes = activeSol?.routes ?? [];
+  const capPerTruck = activeSol?.vehicleCapacity ?? 120;
+  const totalCapacity = routes.length * capPerTruck;
+  const violations = activeSol?.capacityViolations ?? 0;
+  const totalDistKm = activeSol?.totalDistanceKm ?? 0;
+
+  // Transparently derived operational estimates
+  const estDeliveryHours =
+    totalDistKm / Math.max(1, avgSpeedKmh) + (totalStops * stopDwellMin) / 60;
+  const estFuelCost =
+    (totalDistKm / Math.max(0.5, fuelEfficiencyKmPerL)) * fuelPricePerL;
+
+  return (
+    <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden bg-[var(--bg-canvas)]">
+      {/* Operational Metrics & View Mode Strip (outside canvas, zero overlap) */}
+      <div className="shrink-0 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 flex flex-wrap items-center justify-between gap-2 relative">
+        {/* View Mode Toggle: Network Field vs Geographical Map */}
+        <div
+          role="group"
+          aria-label="Route View Mode"
+          className="inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-recessed)] p-0.5 shrink-0"
+        >
+          <button
+            type="button"
+            onClick={() => setRouteViewMode('network')}
+            className={cn(
+              'inline-flex items-center gap-1.5 px-2.5 py-1 rounded font-mono text-[11px] font-medium transition-colors cursor-pointer',
+              routeViewMode === 'network'
+                ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-hairline)] shadow-xs'
+                : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] border border-transparent'
+            )}
+          >
+            <Network className="h-3.5 w-3.5 text-[var(--accent-quantum)]" />
+            <span>Network Field</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setRouteViewMode('map')}
+            className={cn(
+              'inline-flex items-center gap-1.5 px-2.5 py-1 rounded font-mono text-[11px] font-medium transition-colors cursor-pointer',
+              routeViewMode === 'map'
+                ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-hairline)] shadow-xs'
+                : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] border border-transparent'
+            )}
+          >
+            <Globe className="h-3.5 w-3.5 text-[var(--accent-warehouse)]" />
+            <span>Geographical Map</span>
+          </button>
+        </div>
+
+        {/* Real Operational Metrics (Capacity, Distance, Est. Time, Est. Fuel) */}
+        <div className="flex flex-wrap items-center gap-3 font-tabular text-[11px]">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[var(--ink-muted)]">Cap / Load:</span>
+            <span
+              className={cn(
+                'font-medium',
+                violations > 0
+                  ? 'text-[var(--accent-disruption)]'
+                  : 'text-[var(--ink-primary)]'
+              )}
+            >
+              {totalDemand}/{totalCapacity}u
+            </span>
+            {violations > 0 && (
+              <span className="rounded bg-[var(--accent-disruption)]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-disruption)]">
+                {violations} over
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <span className="text-[var(--ink-muted)]">Dist:</span>
+            <span className="font-medium text-[var(--ink-primary)]">
+              {totalDistKm.toFixed(1)} km
+            </span>
+          </div>
+
+          <div
+            className="hidden sm:flex items-center gap-1.5"
+            title={`Estimated at ${avgSpeedKmh} km/h avg speed + ${stopDwellMin} min/stop dwell`}
+          >
+            <span className="text-[var(--ink-muted)]">Est. Time:</span>
+            <span className="font-medium text-[var(--ink-primary)]">
+              {estDeliveryHours.toFixed(1)}h
+            </span>
+            <span className="text-[10px] text-[var(--ink-muted)]">
+              (@{avgSpeedKmh}km/h)
+            </span>
+          </div>
+
+          <div className="relative flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setFuelEditOpen((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2 py-0.5 hover:border-[var(--accent-quantum)] cursor-pointer"
+              title="Edit fuel price & efficiency assumptions"
+            >
+              <Fuel className="h-3 w-3 text-[var(--accent-warning)]" />
+              <span className="text-[var(--ink-muted)]">Fuel:</span>
+              <span className="font-medium text-[var(--ink-primary)]">
+                ${estFuelCost.toFixed(0)}
+              </span>
+            </button>
+
+            {fuelEditOpen && (
+              <div className="absolute right-0 top-full mt-1.5 z-50 w-56 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 shadow-lg space-y-2.5">
+                <div className="font-mono text-[10px] font-medium text-[var(--ink-secondary)]">
+                  Fuel Cost Assumptions
+                </div>
+                <label className="block space-y-1">
+                  <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                    Fuel Price ($/L)
+                  </span>
+                  <input
+                    type="number"
+                    step="0.05"
+                    min="0.1"
+                    max="20"
+                    value={fuelPricePerL}
+                    onChange={(e) => setFuelPricePerL(Number(e.target.value) || 1.45)}
+                    className="w-full h-7 rounded border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2 font-tabular text-[11px] text-[var(--ink-primary)]"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                    Efficiency (km/L)
+                  </span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0.5"
+                    max="40"
+                    value={fuelEfficiencyKmPerL}
+                    onChange={(e) =>
+                      setFuelEfficiencyKmPerL(Number(e.target.value) || 6.5)
+                    }
+                    className="w-full h-7 rounded border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2 font-tabular text-[11px] text-[var(--ink-primary)]"
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Fleet Route Legend & Filter Bar */}
+      <div className="shrink-0 border-b border-[var(--border-hairline)] bg-[var(--bg-recessed)]/50 px-3 py-1.5 flex items-center gap-2 overflow-x-auto select-none">
+        <div className="inline-flex items-center gap-1.5 shrink-0 font-mono text-[10px] text-[var(--ink-secondary)] pr-1 border-r border-[var(--border-hairline)]">
+          <TruckIcon className="h-3.5 w-3.5 text-[var(--accent-ground)]" />
+          <span>Fleet ({routes.length})</span>
+          <button
+            type="button"
+            onClick={() => setAllTrucksVisible(hiddenTruckIds.length > 0)}
+            className="text-[var(--accent-quantum)] hover:underline cursor-pointer ml-1"
+          >
+            {hiddenTruckIds.length > 0 ? 'Show All' : 'Hide All'}
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {routes.map((route, idx) => {
+            const load = route.reduce((s, nid) => s + (nodes[nid]?.demand ?? 0), 0);
+            const overloaded = load > capPerTruck;
+            const selected = selectedTruckId === idx;
+            const hidden = hiddenTruckIds.includes(idx);
+
+            return (
+              <div
+                key={idx}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-tabular text-[10px] shrink-0 transition-colors',
+                  selected
+                    ? 'border-[var(--accent-quantum)] bg-[var(--accent-quantum)]/12 text-[var(--ink-primary)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)]'
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelectedTruckId(idx)}
+                  className="inline-flex items-center gap-1 cursor-pointer"
+                  title={`Highlight Truck ${idx + 1} (${route.length} stops)`}
+                >
+                  <span className="font-semibold text-[var(--ink-primary)]">
+                    T{idx + 1}
+                  </span>
+                  <span
+                    className={
+                      overloaded
+                        ? 'text-[var(--accent-disruption)] font-semibold'
+                        : 'text-[var(--ink-muted)]'
+                    }
+                  >
+                    {load}/{capPerTruck}u
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleTruckVisibility(idx)}
+                  aria-label={`Toggle Truck ${idx + 1} Visibility`}
+                  className="text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer ml-0.5"
+                >
+                  {hidden ? (
+                    <EyeOff className="h-3 w-3" />
+                  ) : (
+                    <Eye className="h-3 w-3 text-[var(--accent-quantum)]" />
+                  )}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Main Unobstructed Route Stage */}
+      <div className="flex-1 min-h-0 flex relative overflow-hidden">
+        {routeViewMode === 'network' ? <BlueprintStage /> : <RouteLeafletMap />}
+      </div>
+    </div>
+  );
+}

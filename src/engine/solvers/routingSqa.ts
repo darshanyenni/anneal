@@ -235,6 +235,7 @@ export function solveRoutingClassical(
       routeCrossings,
       fleetUtilizationPct: evalRes.fleetUtilizationPct,
       capacityViolations: evalRes.capacityViolations,
+      vehicleCapacity: c.vehicleCapacity,
     },
   };
 }
@@ -571,6 +572,7 @@ export class RoutingSqaSolver {
         routeCrossings,
         fleetUtilizationPct: bestEval.fleetUtilizationPct,
         capacityViolations: bestEval.capacityViolations,
+        vehicleCapacity: this.ctx.vehicleCapacity,
       },
     };
   }
