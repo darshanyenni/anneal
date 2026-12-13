@@ -284,18 +284,27 @@ export function renderWarehouseLattice(
     ctx.fillText(tag, chosen.x + tw / 2, chosen.y + th / 2);
   };
 
-  // 5. Offline / Disabled Hubs (no outer ring)
+  // 5. Offline / Disabled Hubs (inner dashed ring only, no 2nd outer halo)
   for (let hId = 0; hId < hubs.length; hId++) {
     const hub = hubs[hId];
     if (!isHubDisabled(hub, graph.disruptions)) continue;
     const hx = mapper.toPxX(hub.x);
     const hy = mapper.toPxY(hub.y);
 
+    ctx.save();
+    ctx.beginPath();
+    ctx.setLineDash([3, 3]);
+    ctx.arc(hx, hy, 14.5, 0, Math.PI * 2);
+    ctx.strokeStyle = '#E45B62';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+
     drawWarehouseGlyph(ctx, hx, hy, '#E45B62', theme.surface, '#E45B62', true, selectedHubId === hId);
     placeBadge(hx, hy, `H${String(hId + 1).padStart(2, '0')} · OFFLINE`, true);
   }
 
-  // 6. Active Warehouses (Clean 3D-elevated Warehouse Building Icons — NO outer circular rings)
+  // 6. Active Warehouses (Warehouse icon + single inner capacity ring, NO 2nd outer halo)
   for (const hId of solution.activeHubIds) {
     const hub = hubs[hId];
     if (!hub) continue;
@@ -312,6 +321,20 @@ export function renderWarehouseLattice(
       : isWarning
         ? '#F3B84B'
         : '#22B8A5';
+
+    // Single inner circular capacity/utilization ring
+    ctx.beginPath();
+    ctx.arc(hx, hy, 14.5, 0, Math.PI * 2);
+    ctx.strokeStyle = theme.hairline;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    const endAngle = -Math.PI / 2 + Math.min(1, loadPct / 100) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.arc(hx, hy, 14.5, -Math.PI / 2, endAngle);
+    ctx.strokeStyle = hubColor;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
 
     drawWarehouseGlyph(ctx, hx, hy, hubColor, theme.surface, hubColor, false, isSelected);
     placeBadge(hx, hy, `H${String(hId + 1).padStart(2, '0')} · ${Math.round(loadPct)}%`, isOverloaded);

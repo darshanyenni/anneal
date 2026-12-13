@@ -3,7 +3,6 @@ import { motion } from 'framer-motion';
 import BlurText from '@/components/BlurText';
 import DotGrid from '@/components/DotGrid';
 import SpotlightCard from '@/components/SpotlightCard';
-import AttractButton from '@/components/kokonutui/attract-button';
 import SwitchButton from '@/components/kokonutui/switch-button';
 import { useTheme } from '@/hooks/useTheme';
 import {
@@ -405,16 +404,17 @@ export function AnnealHero() {
 
           {/* 4. Primary Action Cluster */}
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3.5">
-            <AttractButton
+            <motion.button
               type="button"
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.98 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
               onClick={() => enterSimulator({ domain: 'routing', section: 'routing' })}
-              density={1.0}
-              radius={44}
-              className="h-10 px-5 rounded-[7px] bg-[var(--accent-quantum)] hover:opacity-95 text-white font-mono text-[12px] font-semibold tracking-[0.04em] shadow-sm dark:bg-[var(--accent-quantum)] dark:text-white dark:hover:opacity-95"
+              className="inline-flex h-10 items-center gap-2 px-5 rounded-[7px] bg-[#2563EB] hover:bg-[#1D4ED8] focus-visible:bg-[#1D4ED8] text-[#FFFFFF] hover:text-[#FFFFFF] font-mono text-[12px] font-semibold tracking-[0.04em] shadow-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA]"
             >
-              <Play className="h-3.5 w-3.5 fill-current" />
+              <Play className="h-3.5 w-3.5 fill-current text-[#FFFFFF]" />
               <span>LAUNCH SIMULATOR</span>
-            </AttractButton>
+            </motion.button>
 
             <motion.button
               type="button"

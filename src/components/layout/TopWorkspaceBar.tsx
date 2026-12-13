@@ -5,6 +5,7 @@ import {
   Download,
   FileJson,
   FileSpreadsheet,
+  Home,
   Link2,
   PanelLeft,
 } from 'lucide-react';
@@ -58,6 +59,7 @@ export function TopWorkspaceBar() {
     activeOverlay,
     setActiveOverlay,
     toggleOverlay,
+    returnToHero,
   } = useSimulationStore();
 
   const { theme, setTheme } = useTheme();
@@ -133,6 +135,17 @@ export function TopWorkspaceBar() {
             {SECTION_TITLES[activeSection]}
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={returnToHero}
+          title="Return to Home Page"
+          aria-label="Home"
+          className="inline-flex items-center gap-1.5 h-8 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2.5 font-mono text-[11px] font-medium text-[var(--ink-primary)] hover:border-[var(--accent-quantum)] transition-colors cursor-pointer shrink-0"
+        >
+          <Home className="h-3.5 w-3.5 text-[var(--accent-quantum)]" />
+          <span className="hidden sm:inline">Home</span>
+        </button>
       </div>
 
       {/* Center: Classical H vs Quantum H + View Switcher (Optimization Views) */}
