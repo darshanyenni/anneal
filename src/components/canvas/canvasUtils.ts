@@ -135,7 +135,10 @@ export function createViewportMapper(
   width: number,
   height: number,
   topInset = 24,
-  bottomInset = 24
+  bottomInset = 24,
+  zoom = 1,
+  panX = 0,
+  panY = 0
 ): ViewportMapper {
   const isCompact = width < 520;
   const pad = isCompact ? 34 : 44;
@@ -151,6 +154,9 @@ export function createViewportMapper(
   const fitSize = Math.min(frameW, frameH);
   const offsetX = frameX + (frameW - fitSize) / 2;
   const offsetY = frameY + (frameH - fitSize) / 2;
+  const cx = offsetX + fitSize / 2;
+  const cy = offsetY + fitSize / 2;
+  const z = Math.max(0.5, zoom);
 
   return {
     pad,
@@ -165,10 +171,10 @@ export function createViewportMapper(
     offsetY,
     plotW: fitSize,
     plotH: fitSize,
-    toPxX: (wx: number) => offsetX + wx * fitSize,
-    toPxY: (wy: number) => offsetY + wy * fitSize,
-    toWorldX: (px: number) => (px - offsetX) / fitSize,
-    toWorldY: (py: number) => (py - offsetY) / fitSize,
+    toPxX: (wx: number) => cx + (wx - 0.5) * fitSize * z + panX,
+    toPxY: (wy: number) => cy + (wy - 0.5) * fitSize * z + panY,
+    toWorldX: (px: number) => 0.5 + (px - cx - panX) / (fitSize * z),
+    toWorldY: (py: number) => 0.5 + (py - cy - panY) / (fitSize * z),
   };
 }
 

@@ -368,7 +368,7 @@ export function OperationsOverview() {
 
         {/* Prototype Footer */}
         <div className="pt-2 border-t border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-[var(--ink-muted)]">
-          <span>ANNEAL — Client-side quantum-inspired logistics optimization prototype</span>
+          <span>NEXUS — Client-side quantum-inspired logistics optimization prototype</span>
           <span>Simulated Annealing &amp; Bifurcation run locally in Web Workers</span>
         </div>
       </div>

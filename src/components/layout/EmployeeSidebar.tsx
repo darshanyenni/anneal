@@ -89,7 +89,7 @@ export function EmployeeSidebar() {
           <button
             type="button"
             onClick={returnToHero}
-            title="Return to ANNEAL Home"
+            title="Return to NEXUS Home"
             className="flex items-center gap-2 rounded-md px-1 py-0.5 hover:bg-[var(--bg-recessed)] transition-colors cursor-pointer"
           >
             <svg
@@ -119,7 +119,7 @@ export function EmployeeSidebar() {
             </svg>
             <div className="text-left">
               <div className="font-display font-semibold text-[14px] tracking-[-0.02em] text-[var(--ink-primary)] leading-none">
-                ANNEAL
+                NEXUS
               </div>
               <div className="font-mono text-[9px] text-[var(--ink-muted)] mt-0.5">
                 Employee Dispatch

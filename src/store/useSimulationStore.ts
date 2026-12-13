@@ -153,6 +153,8 @@ interface SimulationStore {
   selectedTruckId: number | null;
   hiddenTruckIds: number[];
   selectedHubId: number | null;
+  hubZoom: number;
+  hubPan: { x: number; y: number };
   showBifurcationStrip: boolean;
   fuelMode: FuelMode;
   fuelPricePerL: number;
@@ -214,6 +216,9 @@ interface SimulationStore {
   setFuelPricePerL: (price: number) => void;
   setFuelEfficiencyKmPerL: (kmPerL: number) => void;
   setSelectedHubId: (hubId: number | null) => void;
+  setHubZoom: (zoom: number) => void;
+  setHubPan: (pan: { x: number; y: number }) => void;
+  resetHubView: () => void;
   toggleHubOutage: (hubId: number, x: number, y: number, label: string) => void;
   setShowBifurcationStrip: (show: boolean) => void;
   addShipment: (input: {
@@ -288,6 +293,8 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   selectedTruckId: null,
   hiddenTruckIds: [],
   selectedHubId: null,
+  hubZoom: 1,
+  hubPan: { x: 0, y: 0 },
   showBifurcationStrip: true,
   fuelMode: 'diesel',
   fuelPricePerL: 104.11,
@@ -458,6 +465,8 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       status: 'idle',
       selectedTruckId: null,
       hiddenTruckIds: [],
+      hubZoom: 1,
+      hubPan: { x: 0, y: 0 },
     });
     annealWorkerClient.initScenario(domain, scenario.id, params, disruptions, customGraph);
   },
@@ -641,6 +650,10 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     set((s) => ({
       selectedHubId: s.selectedHubId === selectedHubId ? null : selectedHubId,
     })),
+  setHubZoom: (zoom) =>
+    set({ hubZoom: Math.max(0.6, Math.min(2.5, Number(zoom.toFixed(2)))) }),
+  setHubPan: (hubPan) => set({ hubPan }),
+  resetHubView: () => set({ hubZoom: 1, hubPan: { x: 0, y: 0 } }),
   toggleHubOutage: (hubId, x, y, label) => {
     const id = `hub-outage-${hubId}`;
     const exists = get().disruptions.some((d) => d.id === id);

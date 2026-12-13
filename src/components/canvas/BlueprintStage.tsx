@@ -105,7 +105,19 @@ function findHoverTarget(
   snap: WorkerSnapshot | null
 ): HoverInspection | null {
   if (!snap || !snap.graph) return null;
-  const mapper = createViewportMapper(width, height);
+  const storeState = useSimulationStore.getState();
+  const mapper =
+    snap.domain === 'warehouse'
+      ? createViewportMapper(
+          width,
+          height,
+          24,
+          24,
+          storeState.hubZoom,
+          storeState.hubPan.x,
+          storeState.hubPan.y
+        )
+      : createViewportMapper(width, height);
   const { graph, classicalSolution, quantumSolution } = snap;
   const hitRadius = 16;
 
@@ -261,6 +273,14 @@ export function BlueprintStage() {
   const hoverRef = useRef<HoverInspection | null>(null);
   const shockwavesRef = useRef<Shockwave[]>([]);
   const convergeBlendRef = useRef<number>(0);
+  const panDragRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    origPanX: number;
+    origPanY: number;
+    moved: boolean;
+  }>({ active: false, startX: 0, startY: 0, origPanX: 0, origPanY: 0, moved: false });
 
   const [isDraggingCurtain, setIsDraggingCurtain] = useState(false);
   const [hoverInfo, setHoverInfo] = useState<HoverInspection | null>(null);
@@ -279,6 +299,8 @@ export function BlueprintStage() {
     detonateChaos,
     setSelectedTruckId,
     setSelectedHubId,
+    setHubZoom,
+    setHubPan,
     toggleHubOutage,
     avgSpeedKmh,
     stopDwellMin,
@@ -317,8 +339,11 @@ export function BlueprintStage() {
 
           const currentCurtain = store.phaseCurtain;
           const curtainPx = (currentCurtain / 100) * width;
-          const mapper = createViewportMapper(width, height);
           const snap = annealWorkerClient.getLatestSnapshot();
+          const mapper =
+            snap?.domain === 'warehouse'
+              ? createViewportMapper(width, height, 24, 24, store.hubZoom, store.hubPan.x, store.hubPan.y)
+              : createViewportMapper(width, height);
 
           // Smooth color lerp (Cobalt -> Emerald) across frames
           const targetBlend = snap?.status === 'converged' ? 1 : 0;
@@ -508,6 +533,19 @@ export function BlueprintStage() {
       return;
     }
 
+    if (panDragRef.current.active) {
+      const dx = e.clientX - panDragRef.current.startX;
+      const dy = e.clientY - panDragRef.current.startY;
+      if (Math.hypot(dx, dy) > 4) {
+        panDragRef.current.moved = true;
+      }
+      setHubPan({
+        x: panDragRef.current.origPanX + dx,
+        y: panDragRef.current.origPanY + dy,
+      });
+      return;
+    }
+
     if (armedChaosTool || e.pointerType === 'touch') {
       return;
     }
@@ -524,7 +562,10 @@ export function BlueprintStage() {
   };
 
   const handleStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (draggingRef.current) return;
+    if (draggingRef.current || panDragRef.current.moved) {
+      panDragRef.current.moved = false;
+      return;
+    }
     const el = stageRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -532,7 +573,16 @@ export function BlueprintStage() {
     const py = e.clientY - rect.top;
 
     if (armedChaosTool) {
-      const mapper = createViewportMapper(rect.width, rect.height);
+      const st = useSimulationStore.getState();
+      const mapper = createViewportMapper(
+        rect.width,
+        rect.height,
+        24,
+        24,
+        st.hubZoom,
+        st.hubPan.x,
+        st.hubPan.y
+      );
       const wx = Math.max(0.05, Math.min(0.95, mapper.toWorldX(px)));
       const wy = Math.max(0.05, Math.min(0.95, mapper.toWorldY(py)));
 
@@ -557,7 +607,16 @@ export function BlueprintStage() {
       snap.quantumSolution.kind === 'routing' &&
       snap.classicalSolution.kind === 'routing'
     ) {
-      const mapper = createViewportMapper(rect.width, rect.height);
+      const st = useSimulationStore.getState();
+      const mapper = createViewportMapper(
+        rect.width,
+        rect.height,
+        24,
+        24,
+        st.hubZoom,
+        st.hubPan.x,
+        st.hubPan.y
+      );
       const isClassicalSide = px < (phaseCurtain / 100) * rect.width;
       const sol = isClassicalSide ? snap.classicalSolution : snap.quantumSolution;
       const sideLabel = isClassicalSide ? 'Classical Heuristic' : 'Quantum-Inspired SQA';
@@ -672,7 +731,16 @@ export function BlueprintStage() {
       snap.quantumSolution.kind === 'warehouse' &&
       snap.classicalSolution.kind === 'warehouse'
     ) {
-      const mapper = createViewportMapper(rect.width, rect.height);
+      const st = useSimulationStore.getState();
+      const mapper = createViewportMapper(
+        rect.width,
+        rect.height,
+        24,
+        24,
+        st.hubZoom,
+        st.hubPan.x,
+        st.hubPan.y
+      );
       const isClassicalSide = px < (phaseCurtain / 100) * rect.width;
       const sol = isClassicalSide ? snap.classicalSolution : snap.quantumSolution;
       const sideLabel = isClassicalSide ? 'Classical Heuristic' : 'Quantum-Inspired SQA';
@@ -731,7 +799,16 @@ export function BlueprintStage() {
       snap.quantumSolution.kind === 'scheduling' &&
       snap.classicalSolution.kind === 'scheduling'
     ) {
-      const mapper = createViewportMapper(rect.width, rect.height);
+      const st = useSimulationStore.getState();
+      const mapper = createViewportMapper(
+        rect.width,
+        rect.height,
+        24,
+        24,
+        st.hubZoom,
+        st.hubPan.x,
+        st.hubPan.y
+      );
       const showStrip = useSimulationStore.getState().showBifurcationStrip;
       const docks = snap.graph.docks;
       const dockCount = Math.max(1, docks.length);
@@ -811,17 +888,38 @@ export function BlueprintStage() {
   return (
     <main
       ref={stageRef}
+      onPointerDown={(e) => {
+        const st = useSimulationStore.getState();
+        if (!armedChaosTool && st.domain === 'warehouse' && st.hubZoom > 1) {
+          panDragRef.current = {
+            active: true,
+            startX: e.clientX,
+            startY: e.clientY,
+            origPanX: st.hubPan.x,
+            origPanY: st.hubPan.y,
+            moved: false,
+          };
+        }
+      }}
       onPointerMove={handlePointerMove}
       onPointerUp={() => {
         draggingRef.current = false;
+        panDragRef.current.active = false;
         setIsDraggingCurtain(false);
       }}
       onPointerLeave={() => {
         draggingRef.current = false;
+        panDragRef.current.active = false;
         setIsDraggingCurtain(false);
         pointerRef.current.inside = false;
         hoverRef.current = null;
         setHoverInfo(null);
+      }}
+      onWheel={(e) => {
+        const st = useSimulationStore.getState();
+        if (st.domain !== 'warehouse') return;
+        const delta = e.deltaY < 0 ? 0.15 : -0.15;
+        setHubZoom(st.hubZoom + delta);
       }}
       onClick={handleStageClick}
       className={cn(

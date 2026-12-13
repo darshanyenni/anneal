@@ -28,7 +28,7 @@ export function exportScenarioJson(
   },
   snapshot: WorkerSnapshot | null
 ) {
-  const filename = `anneal-${meta.domain}-${meta.scenario.id}-${meta.params.nodeScale}n.json`;
+  const filename = `nexus-dispatch-plan-${meta.domain}-${meta.scenario.id}-${meta.params.nodeScale}n.json`;
   const qDist =
     snapshot?.quantumSolution.kind === 'routing'
       ? snapshot.quantumSolution.totalDistanceKm
@@ -74,7 +74,7 @@ export function exportScenarioCsv(
   snapshot: WorkerSnapshot | null
 ) {
   if (!snapshot || !snapshot.graph) return;
-  const filename = `anneal-${meta.domain}-${meta.scenario.id}-${meta.params.nodeScale}n.csv`;
+  const filename = `nexus-dispatch-plan-${meta.domain}-${meta.scenario.id}-${meta.params.nodeScale}n.csv`;
   const rows: string[] = [];
   const { graph, quantumSolution } = snapshot;
 

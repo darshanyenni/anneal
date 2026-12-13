@@ -326,7 +326,7 @@ export function AnnealHero() {
             <line x1="6.5" y1="6.5" x2="13.5" y2="13.5" stroke="var(--ink-primary)" strokeWidth="1.25" />
           </svg>
           <span className="font-display font-bold text-[16px] tracking-[-0.03em]">
-            ANNEAL
+            NEXUS
           </span>
           <span className="hidden sm:inline-flex items-center rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--ink-secondary)]">
             Q-FIELD SIMULATOR

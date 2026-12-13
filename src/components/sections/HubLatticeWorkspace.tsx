@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Power, PowerOff } from 'lucide-react';
+import { Maximize2, Power, PowerOff, ZoomIn, ZoomOut } from 'lucide-react';
 import { BlueprintStage } from '@/components/canvas/BlueprintStage';
 import { DisruptionIcon, WarehouseIcon } from '@/components/icons/LogisticsIcons';
 import { isHubDisabled, nodeDemandWithChaos } from '@/engine/scenarios';
@@ -12,6 +12,9 @@ export function HubLatticeWorkspace() {
   const {
     selectedHubId,
     setSelectedHubId,
+    hubZoom,
+    setHubZoom,
+    resetHubView,
     toggleHubOutage,
     phaseCurtain,
   } = useSimulationStore();
@@ -179,6 +182,47 @@ export function HubLatticeWorkspace() {
       {/* Main Unobstructed Hub Lattice Canvas */}
       <div className="flex-1 min-h-0 flex relative overflow-hidden">
         <BlueprintStage />
+
+        {/* Zoom In / Out / Reset Controls */}
+        <div
+          aria-label="Hub Lattice Zoom Controls"
+          className="absolute bottom-3 left-3 z-30 inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 p-1 shadow-sm backdrop-blur-sm select-none"
+        >
+          <button
+            type="button"
+            onClick={() => setHubZoom(hubZoom - 0.2)}
+            disabled={hubZoom <= 0.6}
+            aria-label="Zoom Out"
+            title="Zoom Out"
+            className="inline-flex h-7 w-7 items-center justify-center rounded text-[var(--ink-primary)] hover:bg-[var(--bg-recessed)] disabled:opacity-40 cursor-pointer"
+          >
+            <ZoomOut className="h-3.5 w-3.5" />
+          </button>
+          <span className="min-w-[42px] text-center font-tabular text-[11px] font-medium text-[var(--ink-primary)]">
+            {Math.round(hubZoom * 100)}%
+          </span>
+          <button
+            type="button"
+            onClick={() => setHubZoom(hubZoom + 0.2)}
+            disabled={hubZoom >= 2.5}
+            aria-label="Zoom In"
+            title="Zoom In"
+            className="inline-flex h-7 w-7 items-center justify-center rounded text-[var(--ink-primary)] hover:bg-[var(--bg-recessed)] disabled:opacity-40 cursor-pointer"
+          >
+            <ZoomIn className="h-3.5 w-3.5" />
+          </button>
+          <div className="h-4 w-px bg-[var(--border-hairline)] mx-0.5" />
+          <button
+            type="button"
+            onClick={resetHubView}
+            aria-label="Reset Zoom"
+            title="Reset View (100%)"
+            className="inline-flex h-7 items-center gap-1 rounded px-1.5 font-mono text-[10px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-recessed)] cursor-pointer"
+          >
+            <Maximize2 className="h-3 w-3" />
+            <span>Reset</span>
+          </button>
+        </div>
       </div>
     </div>
   );

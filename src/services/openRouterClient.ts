@@ -174,7 +174,7 @@ async function callOpenRouterChain<T>(opts: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`,
           'HTTP-Referer': typeof window !== 'undefined' ? window.location.origin : 'https://anneal.local',
-          'X-Title': 'ANNEAL Logistics Simulator',
+          'X-Title': 'NEXUS Logistics Simulator',
         },
         body: JSON.stringify({
           model,
@@ -250,7 +250,7 @@ export async function compileScenarioWithRouter(
     tier: 'TIER-1',
     models: tier1,
     timeoutMs: 15000,
-    systemPrompt: `You are ANNEAL's Tier-1 Topology Compiler. Return ONLY valid JSON (no markdown) matching:
+    systemPrompt: `You are NEXUS's Tier-1 Topology Compiler. Return ONLY valid JSON (no markdown) matching:
 {
   "domain": "routing" | "warehouse" | "scheduling",
   "scenarioId": "deccan-monsoon" | "rotterdam-ruhr" | "tokyo-micro" | "pacific-med-air",
@@ -295,7 +295,7 @@ export async function auditQuboWithRouter(
     tier: 'TIER-2',
     models: tier2,
     timeoutMs: 25000,
-    systemPrompt: `You are ANNEAL's Tier-2 QUBO Hamiltonian Auditor. Return ONLY valid JSON (no markdown) matching:
+    systemPrompt: `You are NEXUS's Tier-2 QUBO Hamiltonian Auditor. Return ONLY valid JSON (no markdown) matching:
 {
   "diagnosis": ["bullet 1 referencing exact metrics", "bullet 2"],
   "hamiltonianNotes": "concise QUBO penalty observation",
