@@ -292,6 +292,8 @@ export function BlueprintStage() {
   } | null>(null);
 
   const {
+    domain,
+    hubZoom,
     phaseCurtain,
     setPhaseCurtain,
     armedChaosTool,
@@ -924,7 +926,11 @@ export function BlueprintStage() {
       onClick={handleStageClick}
       className={cn(
         'relative flex-1 min-w-0 h-full overflow-hidden bg-[var(--bg-canvas)] select-none',
-        armedChaosTool ? 'cursor-crosshair' : 'cursor-default'
+        armedChaosTool
+          ? 'cursor-crosshair'
+          : domain === 'warehouse' && hubZoom > 1
+            ? 'cursor-grab active:cursor-grabbing'
+            : 'cursor-default'
       )}
     >
       {/* Full-Bleed HiDPI Canvas */}

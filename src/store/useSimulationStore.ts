@@ -173,6 +173,16 @@ interface SimulationStore {
   armedChaosTool: ChaosTool | null;
   disruptions: DisruptionEvent[];
   telemetry: TelemetrySnapshot;
+  lastRoutingSummary: {
+    classicalDistanceKm: number;
+    quantumDistanceKm: number;
+    vehicleCapacity: number;
+  } | null;
+  lastSchedulingSummary: {
+    dockConflicts: number;
+    onTimeRatePct: number;
+    dockCount: number;
+  } | null;
   aiModalOpen: boolean;
   benchmarkModalOpen: boolean;
   showGhosts: boolean;
@@ -320,6 +330,8 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   armedChaosTool: null,
   disruptions: urlHydration?.disruptions ?? [],
   telemetry: INITIAL_TELEMETRY,
+  lastRoutingSummary: null,
+  lastSchedulingSummary: null,
   aiModalOpen: false,
   benchmarkModalOpen: false,
   showGhosts: true,
@@ -329,9 +341,33 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     if (workerInitialized) return;
     workerInitialized = true;
     annealWorkerClient.subscribe((snap) => {
-      set({
-        status: snap.status,
-        telemetry: mapSnapshotToTelemetry(snap),
+      set((state) => {
+        const nextRouting =
+          snap.classicalSolution.kind === 'routing' &&
+          snap.quantumSolution.kind === 'routing' &&
+          snap.iteration > 0
+            ? {
+                classicalDistanceKm: snap.classicalSolution.totalDistanceKm,
+                quantumDistanceKm: snap.quantumSolution.totalDistanceKm,
+                vehicleCapacity: snap.quantumSolution.vehicleCapacity ?? 120,
+              }
+            : state.lastRoutingSummary;
+
+        const nextScheduling =
+          snap.quantumSolution.kind === 'scheduling'
+            ? {
+                dockConflicts: snap.quantumSolution.dockConflicts,
+                onTimeRatePct: snap.quantumSolution.onTimeRatePct,
+                dockCount: snap.graph?.docks.length ?? 0,
+              }
+            : state.lastSchedulingSummary;
+
+        return {
+          status: snap.status,
+          telemetry: mapSnapshotToTelemetry(snap),
+          lastRoutingSummary: nextRouting,
+          lastSchedulingSummary: nextScheduling,
+        };
       });
     });
     const { domain, scenario, params, disruptions, viewMode } = get();
@@ -342,6 +378,12 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
           annealWorkerClient.start();
         }
       }, 350);
+    } else if (!urlHydration && viewMode === 'hero') {
+      setTimeout(() => {
+        if (get().viewMode === 'hero' && get().status === 'idle') {
+          annealWorkerClient.step(35);
+        }
+      }, 80);
     }
   },
 
@@ -494,6 +536,8 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       selectedTruckId: null,
       hiddenTruckIds: [],
       customGraph: null,
+      lastRoutingSummary: null,
+      lastSchedulingSummary: null,
       datasetSource: { kind: 'demo', label: found.name },
       fleet: buildInitialFleet(found.assetCount),
       params: nextParams,
@@ -710,7 +754,13 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       nodes: nextNodes,
     };
     const nextParams = { ...state.params, nodeScale: nextScale };
-    set({ customGraph: nextGraph, params: nextParams, status: 'idle' });
+    set({
+      customGraph: nextGraph,
+      params: nextParams,
+      status: 'idle',
+      lastRoutingSummary: null,
+      lastSchedulingSummary: null,
+    });
     annealWorkerClient.initScenario(
       state.domain,
       state.scenario.id,
@@ -742,7 +792,12 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
         : nd
     );
     const nextGraph: ScenarioGraph = { ...base, nodes: nextNodes };
-    set({ customGraph: nextGraph, status: 'idle' });
+    set({
+      customGraph: nextGraph,
+      status: 'idle',
+      lastRoutingSummary: null,
+      lastSchedulingSummary: null,
+    });
     annealWorkerClient.initScenario(
       state.domain,
       state.scenario.id,
@@ -772,7 +827,13 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       nodes: reindexed,
     };
     const nextParams = { ...state.params, nodeScale: nextScale };
-    set({ customGraph: nextGraph, params: nextParams, status: 'idle' });
+    set({
+      customGraph: nextGraph,
+      params: nextParams,
+      status: 'idle',
+      lastRoutingSummary: null,
+      lastSchedulingSummary: null,
+    });
     annealWorkerClient.initScenario(
       state.domain,
       state.scenario.id,
@@ -883,6 +944,8 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       datasetSource: { kind: 'uploaded', filename, rowCount: rows.length },
       params: nextParams,
       status: 'idle',
+      lastRoutingSummary: null,
+      lastSchedulingSummary: null,
     });
     annealWorkerClient.initScenario(
       state.domain,
@@ -907,6 +970,8 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       params: nextParams,
       status: 'idle',
       disruptions: [],
+      lastRoutingSummary: null,
+      lastSchedulingSummary: null,
     });
     annealWorkerClient.initScenario(
       state.domain,

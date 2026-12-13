@@ -235,7 +235,7 @@ export function OperationsOverview() {
             className="h-8 gap-1.5 font-mono text-[11px] border-[var(--border-hairline)] bg-[var(--bg-surface)] cursor-pointer"
           >
             <RoutePathIcon className="h-3.5 w-3.5 text-[var(--accent-quantum)]" />
-            <span>Launch Route Optimization</span>
+            <span>Open Route Planner</span>
           </Button>
           <Button
             type="button"
@@ -244,7 +244,7 @@ export function OperationsOverview() {
             className="h-8 gap-1.5 font-mono text-[11px] border-[var(--border-hairline)] bg-[var(--bg-surface)] cursor-pointer"
           >
             <WarehouseIcon className="h-3.5 w-3.5 text-[var(--accent-warehouse)]" />
-            <span>Inspect Hub Lattice</span>
+            <span>Inspect Warehouse Network</span>
           </Button>
           <Button
             type="button"

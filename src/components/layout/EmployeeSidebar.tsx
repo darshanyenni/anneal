@@ -28,19 +28,19 @@ const WORKSPACE_LINKS: Array<{
   },
   {
     id: 'routing',
-    label: '01 Route Optimization',
+    label: '01 Route Planner',
     icon: RoutePathIcon,
     accentClass: 'text-[var(--accent-quantum)]',
   },
   {
     id: 'warehouse',
-    label: '02 Hub & Warehouse Lattice',
+    label: '02 Warehouse Network',
     icon: WarehouseIcon,
     accentClass: 'text-[var(--accent-warehouse)]',
   },
   {
     id: 'scheduling',
-    label: '03 Dock & Wave Schedule',
+    label: '03 Dock Schedule',
     icon: DockDoorIcon,
     accentClass: 'text-[var(--accent-bifurcation)]',
   },
@@ -121,8 +121,8 @@ export function EmployeeSidebar() {
               <div className="font-display font-semibold text-[14px] tracking-[-0.02em] text-[var(--ink-primary)] leading-none">
                 NEXUS
               </div>
-              <div className="font-mono text-[9px] text-[var(--ink-muted)] mt-0.5">
-                Employee Dispatch
+              <div className="font-mono text-[8.5px] tracking-[0.04em] text-[var(--ink-muted)] mt-0.5 uppercase">
+                LOGISTICS OPERATIONS SUITE
               </div>
             </div>
           </button>

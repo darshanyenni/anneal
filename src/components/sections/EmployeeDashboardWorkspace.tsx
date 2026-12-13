@@ -44,7 +44,7 @@ export function EmployeeDashboardWorkspace() {
               <span>Back to Home</span>
             </button>
             <span className="hidden sm:inline font-mono text-[11px] text-[var(--ink-muted)]">
-              Employee Operations Workspace
+              NEXUS Employee Operations
             </span>
           </div>
 
@@ -56,7 +56,7 @@ export function EmployeeDashboardWorkspace() {
               className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2.5 py-1 font-mono text-[10px] font-medium text-[var(--ink-primary)] hover:border-[var(--accent-quantum)] cursor-pointer"
             >
               <RoutePathIcon className="h-3 w-3 text-[var(--accent-quantum)]" />
-              <span>01 Route Field</span>
+              <span>01 Route Planner</span>
             </button>
             <button
               type="button"
@@ -64,7 +64,7 @@ export function EmployeeDashboardWorkspace() {
               className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2.5 py-1 font-mono text-[10px] font-medium text-[var(--ink-primary)] hover:border-[var(--accent-warehouse)] cursor-pointer"
             >
               <WarehouseIcon className="h-3 w-3 text-[var(--accent-warehouse)]" />
-              <span>02 Hub Lattice</span>
+              <span>02 Warehouse Network</span>
             </button>
             <button
               type="button"
@@ -72,7 +72,7 @@ export function EmployeeDashboardWorkspace() {
               className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2.5 py-1 font-mono text-[10px] font-medium text-[var(--ink-primary)] hover:border-[var(--accent-bifurcation)] cursor-pointer"
             >
               <DockDoorIcon className="h-3 w-3 text-[var(--accent-bifurcation)]" />
-              <span>03 Wave Schedule</span>
+              <span>03 Dock Schedule</span>
             </button>
           </div>
         </div>

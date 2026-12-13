@@ -195,7 +195,7 @@ export function TunnelingOscilloscope({
               ctx.fillStyle = theme.inkMuted;
               ctx.textAlign = 'center';
               ctx.textBaseline = 'middle';
-              ctx.fillText('IGNITE ANNEAL TO TRACE H(t)', width / 2, height / 2);
+              ctx.fillText('RUN OPTIMIZER TO TRACE H(t)', width / 2, height / 2);
             }
           }
         }

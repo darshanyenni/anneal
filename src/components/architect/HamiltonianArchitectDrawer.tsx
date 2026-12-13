@@ -215,7 +215,7 @@ export function HamiltonianArchitectDrawer() {
             <div className="flex items-center gap-1.5 min-w-0">
               <Cpu className="h-3.5 w-3.5 text-[var(--accent-quantum)] shrink-0" />
               <h2 className="font-display text-[13px] font-bold tracking-[-0.03em] text-[var(--ink-primary)] whitespace-nowrap">
-                HAMILTONIAN ARCHITECT
+                NEXUS AI ARCHITECT
               </h2>
             </div>
 
@@ -394,7 +394,7 @@ export function HamiltonianArchitectDrawer() {
                       className="w-full h-9 gap-1.5 rounded-[4px] bg-[var(--accent-quantum)] hover:opacity-90 text-white font-mono text-[11px] font-semibold cursor-pointer"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" />
-                      <span>APPLY &amp; IGNITE ANNEAL</span>
+                      <span>APPLY &amp; RUN OPTIMIZER</span>
                     </Button>
 
                     <div className="font-tabular text-[9px] text-[var(--ink-muted)] text-center">
@@ -520,7 +520,7 @@ export function HamiltonianArchitectDrawer() {
                         className="w-full h-9 gap-1.5 rounded-[4px] bg-[var(--accent-quantum)] hover:opacity-90 text-white font-mono text-[11px] font-semibold cursor-pointer"
                       >
                         <Play className="h-3.5 w-3.5 fill-current" />
-                        <span>APPLY PATCH &amp; RE-ANNEAL</span>
+                        <span>APPLY PATCH &amp; RE-OPTIMIZE</span>
                       </Button>
                     </div>
 

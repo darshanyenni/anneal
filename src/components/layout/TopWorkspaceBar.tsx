@@ -30,9 +30,9 @@ import { cn } from '@/lib/utils';
 
 const SECTION_TITLES: Record<EmployeeSection, string> = {
   overview: 'Operations Overview',
-  routing: '01 Route Optimization',
-  warehouse: '02 Hub & Warehouse Lattice',
-  scheduling: '03 Dock & Wave Schedule',
+  routing: '01 Route Planner',
+  warehouse: '02 Warehouse Network',
+  scheduling: '03 Dock Schedule',
   shipments: 'Shipment Management',
   fleet: 'Fleet Management',
   datasets: 'Dataset Upload & Export',

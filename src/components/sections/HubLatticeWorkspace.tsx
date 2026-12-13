@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Maximize2, Power, PowerOff, ZoomIn, ZoomOut } from 'lucide-react';
+import { Power, PowerOff, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import { BlueprintStage } from '@/components/canvas/BlueprintStage';
 import { DisruptionIcon, WarehouseIcon } from '@/components/icons/LogisticsIcons';
 import { isHubDisabled, nodeDemandWithChaos } from '@/engine/scenarios';
@@ -215,11 +215,11 @@ export function HubLatticeWorkspace() {
           <button
             type="button"
             onClick={resetHubView}
-            aria-label="Reset Zoom"
+            aria-label="Reset View"
             title="Reset View (100%)"
             className="inline-flex h-7 items-center gap-1 rounded px-1.5 font-mono text-[10px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-recessed)] cursor-pointer"
           >
-            <Maximize2 className="h-3 w-3" />
+            <RotateCcw className="h-3 w-3" />
             <span>Reset</span>
           </button>
         </div>

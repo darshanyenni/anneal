@@ -87,7 +87,7 @@ export function TopInstrumentBar() {
           <button
             type="button"
             onClick={returnToHero}
-            title="Return to ANNEAL Overview"
+            title="Return to NEXUS Overview"
             className="flex items-center gap-2 rounded-md px-1 py-0.5 hover:bg-[var(--bg-recessed)] transition-colors cursor-pointer shrink-0"
           >
             <svg
@@ -116,7 +116,7 @@ export function TopInstrumentBar() {
               <line x1="6.5" y1="6.5" x2="13.5" y2="13.5" stroke="var(--ink-primary)" strokeWidth="1.25" />
             </svg>
             <span className="font-display font-bold text-[14px] md:text-[15px] tracking-[-0.03em] text-[var(--ink-primary)]">
-              ANNEAL
+              NEXUS
             </span>
           </button>
 
