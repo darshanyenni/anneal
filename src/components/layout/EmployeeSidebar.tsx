@@ -68,6 +68,7 @@ export function EmployeeSidebar() {
   const {
     activeSection,
     setActiveSection,
+    returnToHero,
     sidebarOpen,
     setSidebarOpen,
     scenario,
@@ -87,7 +88,8 @@ export function EmployeeSidebar() {
         <div className="flex items-center justify-between pb-2 border-b border-[var(--border-hairline)]">
           <button
             type="button"
-            onClick={() => setActiveSection('overview')}
+            onClick={returnToHero}
+            title="Return to ANNEAL Home"
             className="flex items-center gap-2 rounded-md px-1 py-0.5 hover:bg-[var(--bg-recessed)] transition-colors cursor-pointer"
           >
             <svg

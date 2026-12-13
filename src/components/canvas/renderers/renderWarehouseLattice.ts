@@ -63,18 +63,38 @@ function drawWarehouseGlyph(
   strokeColor: string,
   fillColor: string,
   bayColor: string,
-  offline = false
+  offline = false,
+  selected = false
 ) {
   ctx.save();
-  ctx.fillStyle = fillColor;
-  ctx.strokeStyle = strokeColor;
-  ctx.lineWidth = 1.5;
+  // Subtle 3D shadow base + isometric side extrusion
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
   ctx.beginPath();
-  ctx.moveTo(cx - 8, cy + 6);
-  ctx.lineTo(cx - 8, cy - 2);
-  ctx.lineTo(cx, cy - 7);
-  ctx.lineTo(cx + 8, cy - 2);
-  ctx.lineTo(cx + 8, cy + 6);
+  ctx.roundRect(cx - 10, cy + 5.5, 22, 4, 2);
+  ctx.fill();
+
+  // Isometric right-side depth wall
+  ctx.fillStyle = strokeColor;
+  ctx.globalAlpha = 0.25;
+  ctx.beginPath();
+  ctx.moveTo(cx + 8, cy - 2);
+  ctx.lineTo(cx + 12, cy - 4);
+  ctx.lineTo(cx + 12, cy + 5);
+  ctx.lineTo(cx + 8, cy + 7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // Main front warehouse facade
+  ctx.fillStyle = fillColor;
+  ctx.strokeStyle = selected ? '#3984F6' : strokeColor;
+  ctx.lineWidth = selected ? 2.2 : 1.6;
+  ctx.beginPath();
+  ctx.moveTo(cx - 9, cy + 7);
+  ctx.lineTo(cx - 9, cy - 2.5);
+  ctx.lineTo(cx, cy - 8.5);
+  ctx.lineTo(cx + 9, cy - 2.5);
+  ctx.lineTo(cx + 9, cy + 7);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
@@ -90,8 +110,8 @@ function drawWarehouseGlyph(
     ctx.stroke();
   } else {
     ctx.fillStyle = bayColor;
-    ctx.fillRect(cx - 5, cy + 0.5, 3.5, 5.5);
-    ctx.fillRect(cx + 1.5, cy + 0.5, 3.5, 5.5);
+    ctx.fillRect(cx - 5.5, cy + 0.5, 4, 6.5);
+    ctx.fillRect(cx + 1.5, cy + 0.5, 4, 6.5);
   }
   ctx.restore();
 }
@@ -115,10 +135,6 @@ export function renderWarehouseLattice(
   if (nodes.length === 0 || hubs.length === 0) return;
 
   const selectedHubId = options?.selectedHubId ?? null;
-  const baseColor =
-    mode === 'classical'
-      ? theme.classical
-      : lerpColorRgb(theme.quantumRgb, theme.groundRgb, convergeBlend);
 
   const clusterPts: Record<number, Pt[]> = {};
   for (const hId of solution.activeHubIds) {
@@ -268,27 +284,18 @@ export function renderWarehouseLattice(
     ctx.fillText(tag, chosen.x + tw / 2, chosen.y + th / 2);
   };
 
-  // 5. Offline / Disabled Hubs
+  // 5. Offline / Disabled Hubs (no outer ring)
   for (let hId = 0; hId < hubs.length; hId++) {
     const hub = hubs[hId];
     if (!isHubDisabled(hub, graph.disruptions)) continue;
     const hx = mapper.toPxX(hub.x);
     const hy = mapper.toPxY(hub.y);
 
-    ctx.save();
-    ctx.beginPath();
-    ctx.setLineDash([3, 3]);
-    ctx.arc(hx, hy, 15, 0, Math.PI * 2);
-    ctx.strokeStyle = '#E45B62';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.restore();
-
-    drawWarehouseGlyph(ctx, hx, hy, '#E45B62', theme.surface, '#E45B62', true);
+    drawWarehouseGlyph(ctx, hx, hy, '#E45B62', theme.surface, '#E45B62', true, selectedHubId === hId);
     placeBadge(hx, hy, `H${String(hId + 1).padStart(2, '0')} · OFFLINE`, true);
   }
 
-  // 6. Active Warehouses with Proportional Utilization Halo & Recognizable Warehouse Icon
+  // 6. Active Warehouses (Clean 3D-elevated Warehouse Building Icons — NO outer circular rings)
   for (const hId of solution.activeHubIds) {
     const hub = hubs[hId];
     if (!hub) continue;
@@ -298,38 +305,15 @@ export function renderWarehouseLattice(
     const cap = Math.max(1, solution.hubCapacities[hId] ?? hub.capacity);
     const loadPct = (load / cap) * 100;
     const isOverloaded = loadPct > 95;
+    const isWarning = !isOverloaded && loadPct > 85;
     const isSelected = selectedHubId === hId;
-    const hubColor = isOverloaded ? '#E45B62' : '#22B8A5';
+    const hubColor = isOverloaded
+      ? '#E45B62'
+      : isWarning
+        ? '#F3B84B'
+        : '#22B8A5';
 
-    // Proportional service radius halo
-    const haloRadius = 18 + Math.min(18, (cap / 450) * 14);
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(hx, hy, haloRadius, 0, Math.PI * 2);
-    ctx.fillStyle = isOverloaded
-      ? 'rgba(228, 91, 98, 0.10)'
-      : 'rgba(34, 184, 165, 0.08)';
-    ctx.fill();
-    ctx.strokeStyle = isSelected ? '#3984F6' : hubColor;
-    ctx.lineWidth = isSelected ? 1.8 : 1;
-    ctx.stroke();
-    ctx.restore();
-
-    // Utilization arc ring
-    ctx.beginPath();
-    ctx.arc(hx, hy, 13, 0, Math.PI * 2);
-    ctx.strokeStyle = theme.hairline;
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-
-    const endAngle = -Math.PI / 2 + Math.min(1, loadPct / 100) * Math.PI * 2;
-    ctx.beginPath();
-    ctx.arc(hx, hy, 13, -Math.PI / 2, endAngle);
-    ctx.strokeStyle = isOverloaded ? '#E45B62' : baseColor;
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-
-    drawWarehouseGlyph(ctx, hx, hy, hubColor, theme.surface, hubColor, false);
+    drawWarehouseGlyph(ctx, hx, hy, hubColor, theme.surface, hubColor, false, isSelected);
     placeBadge(hx, hy, `H${String(hId + 1).padStart(2, '0')} · ${Math.round(loadPct)}%`, isOverloaded);
   }
 }

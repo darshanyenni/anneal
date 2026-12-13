@@ -131,6 +131,7 @@ export type EmployeeSection =
   | 'fleet'
   | 'datasets';
 export type RouteViewMode = 'network' | 'map';
+export type FuelMode = 'diesel' | 'ev';
 
 export interface CsvShipmentInput {
   id: string;
@@ -153,6 +154,7 @@ interface SimulationStore {
   hiddenTruckIds: number[];
   selectedHubId: number | null;
   showBifurcationStrip: boolean;
+  fuelMode: FuelMode;
   fuelPricePerL: number;
   fuelEfficiencyKmPerL: number;
   avgSpeedKmh: number;
@@ -175,7 +177,11 @@ interface SimulationStore {
   oscilloscopePinned: boolean;
 
   initEngine: () => void;
-  enterSimulator: (opts?: { domain?: OptimizationDomain; autoChaosDemo?: boolean }) => void;
+  enterSimulator: (opts?: {
+    domain?: OptimizationDomain;
+    section?: EmployeeSection;
+    autoChaosDemo?: boolean;
+  }) => void;
   returnToHero: () => void;
   setActiveOverlay: (overlay: ActiveOverlay) => void;
   toggleOverlay: (overlay: ActiveOverlay) => void;
@@ -204,6 +210,7 @@ interface SimulationStore {
   setSelectedTruckId: (truckId: number | null) => void;
   toggleTruckVisibility: (truckId: number) => void;
   setAllTrucksVisible: (visible: boolean) => void;
+  setFuelMode: (mode: FuelMode) => void;
   setFuelPricePerL: (price: number) => void;
   setFuelEfficiencyKmPerL: (kmPerL: number) => void;
   setSelectedHubId: (hubId: number | null) => void;
@@ -273,7 +280,7 @@ const isWideNav =
   typeof window !== 'undefined' ? window.innerWidth >= 1024 : true;
 
 export const useSimulationStore = create<SimulationStore>((set, get) => ({
-  viewMode: 'simulator',
+  viewMode: urlHydration ? 'simulator' : 'hero',
   activeSection: urlHydration?.domain ? urlHydration.domain : 'overview',
   sidebarOpen: isWideNav,
   activeOverlay: 'none',
@@ -282,7 +289,8 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   hiddenTruckIds: [],
   selectedHubId: null,
   showBifurcationStrip: true,
-  fuelPricePerL: 1.45,
+  fuelMode: 'diesel',
+  fuelPricePerL: 104.11,
   fuelEfficiencyKmPerL: 6.5,
   avgSpeedKmh: 42,
   stopDwellMin: 8,
@@ -335,6 +343,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       get().initEngine();
     }
     const targetDomain = opts?.domain;
+    const targetSection = opts?.section ?? targetDomain ?? 'routing';
     if (opts?.autoChaosDemo) {
       const deccan = DEMO_SCENARIOS[0];
       const nextParams: AnnealingParams = {
@@ -344,6 +353,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       };
       set({
         viewMode: 'simulator',
+        activeSection: 'routing',
         activeOverlay: 'none',
         aiModalOpen: false,
         benchmarkModalOpen: false,
@@ -379,19 +389,21 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     }
 
     if (targetDomain && targetDomain !== get().domain) {
-      const { scenario, params, disruptions } = get();
+      const { scenario, params, disruptions, customGraph } = get();
       set({
         viewMode: 'simulator',
+        activeSection: targetSection,
         activeOverlay: 'none',
         aiModalOpen: false,
         benchmarkModalOpen: false,
         domain: targetDomain,
         status: 'idle',
       });
-      annealWorkerClient.initScenario(targetDomain, scenario.id, params, disruptions);
+      annealWorkerClient.initScenario(targetDomain, scenario.id, params, disruptions, customGraph);
     } else {
       set({
         viewMode: 'simulator',
+        activeSection: targetSection,
         activeOverlay: 'none',
         aiModalOpen: false,
         benchmarkModalOpen: false,
@@ -615,8 +627,14 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       set({ hiddenTruckIds: Array.from({ length: count }, (_, i) => i) });
     }
   },
+  setFuelMode: (fuelMode) =>
+    set({
+      fuelMode,
+      fuelPricePerL: fuelMode === 'diesel' ? 104.11 : 9.5,
+      fuelEfficiencyKmPerL: fuelMode === 'diesel' ? 6.5 : 1.2,
+    }),
   setFuelPricePerL: (fuelPricePerL) =>
-    set({ fuelPricePerL: Math.max(0.1, Math.min(20, fuelPricePerL)) }),
+    set({ fuelPricePerL: Math.max(1, Math.min(500, fuelPricePerL)) }),
   setFuelEfficiencyKmPerL: (fuelEfficiencyKmPerL) =>
     set({ fuelEfficiencyKmPerL: Math.max(0.5, Math.min(40, fuelEfficiencyKmPerL)) }),
   setSelectedHubId: (selectedHubId) =>

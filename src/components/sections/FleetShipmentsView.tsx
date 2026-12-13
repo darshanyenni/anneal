@@ -245,7 +245,7 @@ export function FleetShipmentsView() {
                       </div>
                     </td>
                     <td className="py-2.5 px-3 font-tabular text-[11px] text-[var(--ink-secondary)]">
-                      {veh.fuelType} · {veh.fuelEfficiencyKmPerL.toFixed(1)}
+                      {veh.fuelType} · {veh.fuelEfficiencyKmPerL.toFixed(1)} km/L (₹104.11/L)
                     </td>
                     <td className="py-2.5 px-3">
                       <button

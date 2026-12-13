@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { HashRouter, Route, Routes } from 'react-router-dom';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { AnnealHero } from '@/components/hero/AnnealHero';
 import { EmployeeSidebar } from '@/components/layout/EmployeeSidebar';
 import { TopWorkspaceBar } from '@/components/layout/TopWorkspaceBar';
 import { FixedControlBar } from '@/components/deck/FixedControlBar';
@@ -19,12 +20,21 @@ import { useSimulationStore } from '@/store/useSimulationStore';
 
 function Workbench() {
   const initEngine = useSimulationStore((s) => s.initEngine);
+  const viewMode = useSimulationStore((s) => s.viewMode);
   const activeSection = useSimulationStore((s) => s.activeSection);
   useInstrumentShortcuts();
 
   useEffect(() => {
     initEngine();
   }, [initEngine]);
+
+  if (viewMode === 'hero') {
+    return (
+      <div className="min-h-[100dvh] w-full bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
+        <AnnealHero />
+      </div>
+    );
+  }
 
   return (
     <div className="h-[100dvh] w-[100dvw] overflow-hidden flex bg-[var(--bg-canvas)] text-[var(--ink-primary)] relative">
