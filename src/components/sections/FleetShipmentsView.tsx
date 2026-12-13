@@ -11,11 +11,13 @@ import {
 import { annealWorkerClient } from '@/engine/workerClient';
 import { useSimulationStore } from '@/store/useSimulationStore';
 import type { FleetVehicle, WorkerSnapshot } from '@/types/simulation';
+import { formatINR } from '@/utils/currency';
 import { cn } from '@/lib/utils';
 
 export function FleetShipmentsView() {
   const {
     fleet,
+    fuelPricePerL,
     addVehicle,
     updateVehicle,
     toggleVehicleStatus,
@@ -164,6 +166,7 @@ export function FleetShipmentsView() {
                 <th className="py-2.5 px-3 font-medium">Remaining</th>
                 <th className="py-2.5 px-3 font-medium">Utilization</th>
                 <th className="py-2.5 px-3 font-medium">Fuel (km/L)</th>
+                <th className="py-2.5 px-3 font-medium">Est. Fuel (₹)</th>
                 <th className="py-2.5 px-3 font-medium">Status</th>
                 <th className="py-2.5 px-3 font-medium text-right">Actions</th>
               </tr>
@@ -178,6 +181,20 @@ export function FleetShipmentsView() {
                   (s, nid) => s + (nodes[nid]?.demand ?? 0),
                   0
                 );
+                let routeDistKm = 0;
+                if (!isMaint && route.length > 0 && nodes[0]) {
+                  let prev = nodes[0];
+                  for (const nid of route) {
+                    const nd = nodes[nid];
+                    if (!nd) continue;
+                    routeDistKm += Math.hypot(prev.x - nd.x, prev.y - nd.y) * 140;
+                    prev = nd;
+                  }
+                  routeDistKm += Math.hypot(prev.x - nodes[0].x, prev.y - nodes[0].y) * 140;
+                }
+                const unitRate = veh.fuelType.toLowerCase().includes('ev') ? 9.5 : fuelPricePerL;
+                const estFuelInr =
+                  (routeDistKm / Math.max(0.5, veh.fuelEfficiencyKmPerL)) * unitRate;
                 const remaining = veh.maxCapacity - load;
                 const utilPct = Math.round(
                   (load / Math.max(1, veh.maxCapacity)) * 100
@@ -245,7 +262,10 @@ export function FleetShipmentsView() {
                       </div>
                     </td>
                     <td className="py-2.5 px-3 font-tabular text-[11px] text-[var(--ink-secondary)]">
-                      {veh.fuelType} · {veh.fuelEfficiencyKmPerL.toFixed(1)} km/L (₹104.11/L)
+                      {veh.fuelType} · {veh.fuelEfficiencyKmPerL.toFixed(1)} km/L
+                    </td>
+                    <td className="py-2.5 px-3 font-tabular text-[11px] font-medium text-[var(--ink-primary)]">
+                      {isMaint || routeDistKm === 0 ? '—' : formatINR(estFuelInr)}
                     </td>
                     <td className="py-2.5 px-3">
                       <button

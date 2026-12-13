@@ -5,10 +5,7 @@ import { AnnealHero } from '@/components/hero/AnnealHero';
 import { EmployeeSidebar } from '@/components/layout/EmployeeSidebar';
 import { TopWorkspaceBar } from '@/components/layout/TopWorkspaceBar';
 import { FixedControlBar } from '@/components/deck/FixedControlBar';
-import { OperationsOverview } from '@/components/sections/OperationsOverview';
-import { FleetShipmentsView } from '@/components/sections/FleetShipmentsView';
-import { ShipmentsManagementView } from '@/components/sections/ShipmentsManagementView';
-import { DatasetUploadView } from '@/components/sections/DatasetUploadView';
+import { EmployeeDashboardWorkspace } from '@/components/sections/EmployeeDashboardWorkspace';
 import { RouteOptimizationWorkspace } from '@/components/sections/RouteOptimizationWorkspace';
 import { HubLatticeWorkspace } from '@/components/sections/HubLatticeWorkspace';
 import { WaveScheduleWorkspace } from '@/components/sections/WaveScheduleWorkspace';
@@ -46,10 +43,10 @@ function Workbench() {
         <TopWorkspaceBar />
 
         <div className="flex-1 min-h-0 flex relative overflow-hidden">
-          {activeSection === 'overview' && <OperationsOverview />}
-          {activeSection === 'shipments' && <ShipmentsManagementView />}
-          {activeSection === 'fleet' && <FleetShipmentsView />}
-          {activeSection === 'datasets' && <DatasetUploadView />}
+          {(activeSection === 'overview' ||
+            activeSection === 'shipments' ||
+            activeSection === 'fleet' ||
+            activeSection === 'datasets') && <EmployeeDashboardWorkspace />}
           {activeSection === 'routing' && <RouteOptimizationWorkspace />}
           {activeSection === 'warehouse' && <HubLatticeWorkspace />}
           {activeSection === 'scheduling' && <WaveScheduleWorkspace />}

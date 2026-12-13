@@ -44,6 +44,7 @@ export function ShipmentsManagementView() {
   const [query, setQuery] = useState('');
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [assignmentFilter, setAssignmentFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'id' | 'demand' | 'priority'>('id');
 
   const [formOpen, setFormOpen] = useState(false);
@@ -84,6 +85,15 @@ export function ShipmentsManagementView() {
     return map;
   }, [qRoute, qHub]);
 
+  const assignmentOptions = useMemo(() => {
+    const vals = new Set<string>();
+    for (const v of nodeAssignmentMap.values()) {
+      if (v.truck) vals.add(v.truck);
+      if (v.hub) vals.add(v.hub);
+    }
+    return Array.from(vals).sort();
+  }, [nodeAssignmentMap]);
+
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return nodes
@@ -100,6 +110,12 @@ export function ShipmentsManagementView() {
         const isSched = status === 'converged';
         if (statusFilter === 'scheduled' && !isSched) return false;
         if (statusFilter === 'pending' && isSched) return false;
+        if (assignmentFilter !== 'all') {
+          const a = nodeAssignmentMap.get(nd.id);
+          if (a?.truck !== assignmentFilter && a?.hub !== assignmentFilter) {
+            return false;
+          }
+        }
         return true;
       })
       .sort((a, b) => {
@@ -107,7 +123,7 @@ export function ShipmentsManagementView() {
         if (sortBy === 'priority') return b.priority - a.priority;
         return a.id - b.id;
       });
-  }, [nodes, query, priorityFilter, statusFilter, sortBy, status]);
+  }, [nodes, query, priorityFilter, statusFilter, assignmentFilter, nodeAssignmentMap, sortBy, status]);
 
   const openAdd = () => {
     setEditingNode(null);
@@ -239,6 +255,20 @@ export function ShipmentsManagementView() {
             <option value="all">All Statuses</option>
             <option value="scheduled">Scheduled</option>
             <option value="pending">Pending</option>
+          </select>
+
+          <select
+            value={assignmentFilter}
+            onChange={(e) => setAssignmentFilter(e.target.value)}
+            aria-label="Filter by Assigned Unit"
+            className="h-8 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2.5 font-mono text-[11px] text-[var(--ink-primary)]"
+          >
+            <option value="all">All Units</option>
+            {assignmentOptions.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
           </select>
 
           <select

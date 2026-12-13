@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { annealWorkerClient } from '@/engine/workerClient';
 import { useSimulationStore } from '@/store/useSimulationStore';
 import type { WorkerSnapshot } from '@/types/simulation';
+import { formatINR } from '@/utils/currency';
 
 export function OperationsOverview() {
   const {
@@ -27,6 +28,8 @@ export function OperationsOverview() {
     disruptions,
     fleet,
     datasetSource,
+    fuelPricePerL,
+    fuelEfficiencyKmPerL,
     setActiveSection,
     igniteAnneal,
     pauseAnneal,
@@ -54,9 +57,18 @@ export function OperationsOverview() {
 
   const qRoute =
     snapshot?.quantumSolution.kind === 'routing' ? snapshot.quantumSolution : null;
+  const cRoute =
+    snapshot?.classicalSolution.kind === 'routing' ? snapshot.classicalSolution : null;
   const qHub =
     snapshot?.quantumSolution.kind === 'warehouse' ? snapshot.quantumSolution : null;
   const capViolations = qRoute?.capacityViolations ?? 0;
+
+  const eff = Math.max(0.5, fuelEfficiencyKmPerL);
+  const cDist = cRoute?.totalDistanceKm ?? telemetry.distanceKm ?? 0;
+  const qDist = qRoute?.totalDistanceKm ?? telemetry.distanceKm ?? 0;
+  const classicalFuelInr = (cDist / eff) * fuelPricePerL;
+  const quantumFuelInr = (qDist / eff) * fuelPricePerL;
+  const fuelSavingsInr = Math.max(0, classicalFuelInr - quantumFuelInr);
 
   const activeHubCount = qHub
     ? qHub.activeHubIds.length
@@ -160,19 +172,32 @@ export function OperationsOverview() {
 
           <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 space-y-1.5">
             <div className="flex items-center justify-between text-[var(--ink-secondary)]">
-              <span className="font-mono text-[11px]">Optimization Status</span>
+              <span className="font-mono text-[11px]">Fuel Cost &amp; Savings (INR)</span>
               <AnalyticsIcon className="h-4 w-4 text-[var(--accent-ground)]" />
             </div>
-            <div className="font-tabular text-2xl font-medium text-[var(--accent-ground)]">
-              <TabularCounter
-                value={telemetry.energyReductionPct}
-                decimals={1}
-                suffix="% Gain"
-                placeholder="—"
-              />
+            <div className="font-tabular text-xl font-medium text-[var(--accent-ground)]">
+              {quantumFuelInr > 0 ? (
+                <>
+                  {formatINR(quantumFuelInr)}{' '}
+                  <span className="text-xs text-[var(--ink-muted)]">
+                    (−{formatINR(fuelSavingsInr)})
+                  </span>
+                </>
+              ) : (
+                <TabularCounter
+                  value={telemetry.energyReductionPct}
+                  decimals={1}
+                  suffix="% Gain"
+                  placeholder="—"
+                />
+              )}
             </div>
-            <div className="flex items-center gap-2 font-tabular text-[11px] text-[var(--ink-muted)]">
-              <span>{disruptions.length} disruptions</span>
+            <div className="flex flex-wrap items-center gap-2 font-tabular text-[11px] text-[var(--ink-muted)]">
+              {classicalFuelInr > 0 ? (
+                <span>CL {formatINR(classicalFuelInr)} · {disruptions.length} chaos</span>
+              ) : (
+                <span>{disruptions.length} disruptions</span>
+              )}
               {capViolations > 0 && (
                 <span className="inline-flex items-center gap-1 text-[var(--accent-disruption)] font-medium">
                   <DisruptionIcon className="h-3 w-3" />
