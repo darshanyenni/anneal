@@ -752,7 +752,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       );
     const filtered = base.nodes.filter((nd) => nd.id !== id || nd.isDepot);
     const reindexed = filtered.map((nd, idx) => ({ ...nd, id: idx }));
-    const nextScale = Math.max(1, reindexed.length - 1);
+    const nextScale = Math.max(0, reindexed.length - 1);
     const nextGraph: ScenarioGraph = {
       ...base,
       nodeScale: nextScale,

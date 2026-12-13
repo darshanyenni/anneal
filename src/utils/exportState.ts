@@ -29,8 +29,16 @@ export function exportScenarioJson(
   snapshot: WorkerSnapshot | null
 ) {
   const filename = `anneal-${meta.domain}-${meta.scenario.id}-${meta.params.nodeScale}n.json`;
+  const qDist =
+    snapshot?.quantumSolution.kind === 'routing'
+      ? snapshot.quantumSolution.totalDistanceKm
+      : 0;
+  const estFuelCostInr = Math.round((qDist / 6.5) * 104.11);
   const payload = {
     exportedAt: new Date().toISOString(),
+    currency: 'INR',
+    fuelBenchmarkRateInrPerL: 104.11,
+    estQuantumFuelCostInr: estFuelCostInr,
     domain: meta.domain,
     scenario: meta.scenario,
     params: meta.params,
@@ -71,7 +79,7 @@ export function exportScenarioCsv(
   const { graph, quantumSolution } = snapshot;
 
   if (snapshot.domain === 'routing' && quantumSolution.kind === 'routing') {
-    rows.push('vehicle_id,stop_sequence,node_id,x,y,demand,route_load,route_distance_km');
+    rows.push('vehicle_id,stop_sequence,node_id,x,y,demand,route_load,route_distance_km,est_fuel_cost_inr');
     quantumSolution.routes.forEach((route, vIdx) => {
       if (route.length === 0) return;
       let routeLoad = 0;
@@ -99,6 +107,7 @@ export function exportScenarioCsv(
             nd.demand,
             routeLoad,
             routeDist.toFixed(2),
+            Math.round((routeDist / 6.5) * 104.11),
           ].join(',')
         );
       });

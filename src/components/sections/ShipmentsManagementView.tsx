@@ -31,6 +31,7 @@ export function ShipmentsManagementView() {
     addShipment,
     updateShipment,
     deleteShipment,
+    resetToDemoDataset,
   } = useSimulationStore();
 
   const [snapshot, setSnapshot] = useState<WorkerSnapshot | null>(() =>
@@ -301,7 +302,61 @@ export function ShipmentsManagementView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-hairline)] text-[12px]">
-              {rows.slice(0, 120).map((nd) => {
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-10 px-4 text-center">
+                    <div className="max-w-sm mx-auto space-y-2.5">
+                      <ParcelIcon className="h-6 w-6 text-[var(--ink-muted)] mx-auto" />
+                      <div className="font-display text-sm font-medium text-[var(--ink-primary)]">
+                        {nodes.length <= 1
+                          ? 'No active shipments in dataset'
+                          : 'No shipments match current filters'}
+                      </div>
+                      <p className="text-[12px] text-[var(--ink-secondary)]">
+                        {nodes.length <= 1
+                          ? 'Add a new shipment or restore the built-in demo dataset to run optimization.'
+                          : 'Try clearing your search query or filter selections.'}
+                      </p>
+                      <div className="flex items-center justify-center gap-2 pt-1">
+                        {nodes.length <= 1 ? (
+                          <>
+                            <Button
+                              type="button"
+                              onClick={openAdd}
+                              className="h-8 bg-[var(--accent-quantum)] text-white font-mono text-[11px] cursor-pointer"
+                            >
+                              Add Shipment
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              onClick={resetToDemoDataset}
+                              className="h-8 font-mono text-[11px] border-[var(--border-hairline)] cursor-pointer"
+                            >
+                              Reset to Demo Dataset
+                            </Button>
+                          </>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                              setQuery('');
+                              setPriorityFilter('all');
+                              setStatusFilter('all');
+                              setAssignmentFilter('all');
+                            }}
+                            className="h-8 font-mono text-[11px] border-[var(--border-hairline)] cursor-pointer"
+                          >
+                            Clear Filters
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                rows.slice(0, 120).map((nd) => {
                 const pri = PRIORITY_LABEL[nd.priority] ?? PRIORITY_LABEL[1];
                 const assign = nodeAssignmentMap.get(nd.id);
                 const [lat, lng] = worldToLatLng(nd.x, nd.y, scenario.id);
@@ -376,7 +431,8 @@ export function ShipmentsManagementView() {
                     </td>
                   </tr>
                 );
-              })}
+              })
+              )}
             </tbody>
           </table>
         </div>

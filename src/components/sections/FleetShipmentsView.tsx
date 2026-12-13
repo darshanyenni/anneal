@@ -141,16 +141,28 @@ export function FleetShipmentsView() {
           </Button>
         </div>
 
-        {capacityShortfall > 0 && (
+        {activeVehicles.length === 0 ? (
           <div
             role="alert"
             className="flex items-center gap-2 rounded-md border border-[var(--accent-disruption)] bg-[var(--accent-disruption)]/12 px-3 py-2 font-mono text-[11px] font-medium text-[var(--accent-disruption)]"
           >
             <DisruptionIcon className="h-4 w-4 shrink-0" />
             <span>
-              Capacity Warning: Active fleet capacity ({totalActiveCap}u) is {capacityShortfall}u below total shipment demand ({totalDemand}u). Restore maintenance vehicles or add capacity.
+              All Vehicles in Maintenance (0 Active): Restore at least one vehicle to active service or add a new vehicle to dispatch {totalDemand}u of demand.
             </span>
           </div>
+        ) : (
+          capacityShortfall > 0 && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 rounded-md border border-[var(--accent-disruption)] bg-[var(--accent-disruption)]/12 px-3 py-2 font-mono text-[11px] font-medium text-[var(--accent-disruption)]"
+            >
+              <DisruptionIcon className="h-4 w-4 shrink-0" />
+              <span>
+                Capacity Warning: Active fleet capacity ({totalActiveCap}u) is {capacityShortfall}u below total shipment demand ({totalDemand}u). Restore maintenance vehicles or add capacity.
+              </span>
+            </div>
+          )
         )}
       </div>
 
