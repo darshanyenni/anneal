@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Pause, Play, Plus, RotateCcw, Upload } from 'lucide-react';
 import {
   AnalyticsIcon,
@@ -13,6 +13,7 @@ import {
 import { TabularCounter } from '@/components/custom/TabularCounter';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { SchedulingBifurcationSolver } from '@/engine/solvers/schedulingBifurcation';
 import { annealWorkerClient } from '@/engine/workerClient';
 import { useSimulationStore } from '@/store/useSimulationStore';
 import type { WorkerSnapshot } from '@/types/simulation';
@@ -30,6 +31,8 @@ export function OperationsOverview() {
     datasetSource,
     fuelPricePerL,
     fuelEfficiencyKmPerL,
+    lastRoutingSummary,
+    lastSchedulingSummary,
     setActiveSection,
     igniteAnneal,
     pauseAnneal,
@@ -64,11 +67,41 @@ export function OperationsOverview() {
   const capViolations = qRoute?.capacityViolations ?? 0;
 
   const eff = Math.max(0.5, fuelEfficiencyKmPerL);
-  const cDist = cRoute?.totalDistanceKm ?? telemetry.distanceKm ?? 0;
-  const qDist = qRoute?.totalDistanceKm ?? telemetry.distanceKm ?? 0;
+  const cDist =
+    cRoute?.totalDistanceKm ??
+    lastRoutingSummary?.classicalDistanceKm ??
+    telemetry.distanceKm ??
+    0;
+  const qDist =
+    qRoute?.totalDistanceKm ??
+    lastRoutingSummary?.quantumDistanceKm ??
+    telemetry.distanceKm ??
+    0;
   const classicalFuelInr = (cDist / eff) * fuelPricePerL;
   const quantumFuelInr = (qDist / eff) * fuelPricePerL;
   const fuelSavingsInr = Math.max(0, classicalFuelInr - quantumFuelInr);
+
+  const dockHealth = useMemo(() => {
+    if (snapshot?.quantumSolution.kind === 'scheduling') {
+      return {
+        dockConflicts: snapshot.quantumSolution.dockConflicts,
+        onTimeRatePct: snapshot.quantumSolution.onTimeRatePct,
+        dockCount: graph?.docks.length ?? 0,
+      };
+    }
+    if (lastSchedulingSummary) return lastSchedulingSummary;
+    if (!graph || graph.docks.length === 0) return null;
+    const schedSolver = new SchedulingBifurcationSolver(graph);
+    let res = schedSolver.step(0, params.gamma, params.temperature);
+    for (let i = 1; i <= 16; i++) {
+      res = schedSolver.step(i, params.gamma, params.temperature);
+    }
+    return {
+      dockConflicts: res.solution.dockConflicts,
+      onTimeRatePct: res.solution.onTimeRatePct,
+      dockCount: graph.docks.length,
+    };
+  }, [snapshot, lastSchedulingSummary, graph, params.gamma, params.temperature]);
 
   const activeHubCount = qHub
     ? qHub.activeHubIds.length
@@ -159,14 +192,29 @@ export function OperationsOverview() {
 
           <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 space-y-1.5">
             <div className="flex items-center justify-between text-[var(--ink-secondary)]">
-              <span className="font-mono text-[11px]">Warehouses / Hubs</span>
+              <span className="font-mono text-[11px]">Hubs &amp; Dock Health</span>
               <WarehouseIcon className="h-4 w-4 text-[var(--accent-warehouse)]" />
             </div>
             <div className="font-tabular text-2xl font-medium text-[var(--ink-primary)]">
-              {activeHubCount}/{graph?.candidateHubs.length ?? 0}
+              {activeHubCount}/{graph?.candidateHubs.length ?? 0}{' '}
+              <span
+                className={
+                  dockHealth && dockHealth.dockConflicts > 0
+                    ? 'text-xs font-mono text-[var(--accent-warning)]'
+                    : 'text-xs font-mono text-[var(--accent-ground)]'
+                }
+              >
+                {dockHealth
+                  ? dockHealth.dockConflicts === 0
+                    ? '· Docks Conflict-Free'
+                    : `· ${dockHealth.dockConflicts} Dock Conflicts`
+                  : ''}
+              </span>
             </div>
-            <div className="font-mono text-[11px] text-[var(--ink-muted)]">
-              Active regional facilities
+            <div className="font-tabular text-[11px] text-[var(--ink-muted)]">
+              {dockHealth
+                ? `${dockHealth.dockCount} docks · ${dockHealth.onTimeRatePct.toFixed(0)}% on-time wave rate`
+                : 'Active regional facilities'}
             </div>
           </div>
 
