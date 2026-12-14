@@ -154,11 +154,11 @@ function drawTruckSymbol(
   theme: CanvasTheme
 ) {
   ctx.save();
-  const bodyColor = overloaded ? '#E45B62' : '#36B37E';
+  const bodyColor = overloaded ? '#EF4444' : '#10B981';
 
   // Badge pill behind truck
   ctx.fillStyle = theme.surface;
-  ctx.strokeStyle = selected ? '#3984F6' : bodyColor;
+  ctx.strokeStyle = selected ? '#3B82F6' : bodyColor;
   ctx.lineWidth = selected ? 2 : 1.4;
   ctx.beginPath();
   ctx.roundRect(x - 12, y - 9, 24, 17, 4);
@@ -217,7 +217,7 @@ function drawCustomerPin(
     ctx.arc(x, y - 1, r, Math.PI * 0.85, Math.PI * 2.15);
     ctx.lineTo(x, y + r + 2.5);
     ctx.closePath();
-    ctx.fillStyle = priority === 3 ? '#F3B84B' : theme.surface;
+    ctx.fillStyle = priority === 3 ? '#F59E0B' : theme.surface;
     ctx.fill();
     ctx.strokeStyle = theme.inkPrimary;
     ctx.lineWidth = 1.1;
@@ -331,7 +331,7 @@ export function renderRoutingField(
 
   // 3. Classical Route Crossing '×' Markers
   if (mode === 'classical' && edgeList.length > 2) {
-    ctx.strokeStyle = '#E45B62';
+    ctx.strokeStyle = '#EF4444';
     ctx.lineWidth = 1.25;
     let marked = 0;
     for (let i = 0; i < edgeList.length && marked < 36; i++) {

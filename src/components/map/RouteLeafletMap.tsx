@@ -167,10 +167,10 @@ function SingleRouteMapPane({
         );
         L.circle([dLat, dLng], {
           radius: worldRadiusToMeters(d.radius ?? 0.11, sid),
-          color: '#E45B62',
+          color: '#EF4444',
           weight: 1.5,
           dashArray: '5 4',
-          fillColor: '#E45B62',
+          fillColor: '#EF4444',
           fillOpacity: 0.14,
         }).addTo(lg);
         L.marker([dLat, dLng], { icon: createDisruptionIcon(d.label) })
@@ -187,7 +187,7 @@ function SingleRouteMapPane({
         const sol = isClassical ? classicalSolution : quantumSolution;
         const depot = nodes[0];
         const depotLatLng = worldToLatLng(depot.x, depot.y, sid);
-        const routeColor = isClassical ? '#F28B45' : '#3984F6';
+        const routeColor = isClassical ? '#F97316' : '#3B82F6';
         const cap = sol.vehicleCapacity ?? 120;
 
         if (!isClassical && st.showGhosts && sol.replicaGhosts.length > 0) {
@@ -203,7 +203,7 @@ function SingleRouteMapPane({
                 depotLatLng,
               ];
               L.polyline(pts, {
-                color: '#3984F6',
+                color: '#3B82F6',
                 weight: 1,
                 opacity: 0.2,
                 dashArray: '3 4',
@@ -275,11 +275,11 @@ function SingleRouteMapPane({
               `<div style="min-width:195px;line-height:1.45;font-family:'JetBrains Mono',monospace;font-size:11px;">
                 <div style="font-weight:700;margin-bottom:4px;">TRUCK-${String(truckNum).padStart(2, '0')} (${isClassical ? 'Classical' : 'Quantum'})</div>
                 <div>Capacity: <b>${cap}u</b> · Load: <b>${routeLoad}u</b></div>
-                <div>Remaining: <b style="color:${remaining < 0 ? '#E45B62' : '#36B37E'}">${remaining}u</b></div>
+                <div>Remaining: <b style="color:${remaining < 0 ? '#EF4444' : '#10B981'}">${remaining}u</b></div>
                 <div>Distance (est.): <b>${routeDist.toFixed(1)} km</b></div>
                 <div>Est. Time: <b>${estHours.toFixed(1)} hrs</b></div>
                 <div>Stops (${route.length}): ${route.slice(0, 6).map((id) => `#${id}`).join(', ')}${route.length > 6 ? '…' : ''}</div>
-                <div style="margin-top:4px;color:#36B37E;">${deliveryStatus}</div>
+                <div style="margin-top:4px;color:#10B981;">${deliveryStatus}</div>
               </div>`
             )
             .addTo(tg);

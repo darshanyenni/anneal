@@ -62,25 +62,18 @@ export function ConvergenceChart({
 
   const areaPath = `${quantumPath} L${toX(lastStep).toFixed(1)},${(padT + plotH).toFixed(1)} L${toX(firstStep).toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
 
-  const gridStroke = isDark ? '#252C3B' : '#D8D4C9';
-  const labelFill = isDark ? '#5E6678' : '#8C9099';
-  const cStroke = isDark ? '#FF4D2E' : '#FF3B00';
-  const qStroke =
-    status === 'converged'
-      ? isDark
-        ? '#10B981'
-        : '#009965'
-      : isDark
-        ? '#3B82F6'
-        : '#0047FF';
+  const gridStroke = isDark ? '#1746A2' : '#BFD4F5';
+  const labelFill = isDark ? '#7DB2FF' : '#4A6BA8';
+  const cStroke = '#F97316';
+  const qStroke = status === 'converged' ? '#10B981' : '#3B82F6';
   const qFill =
     status === 'converged'
       ? isDark
-        ? 'rgba(16, 185, 129, 0.12)'
-        : 'rgba(0, 153, 101, 0.09)'
+        ? 'rgba(16, 185, 129, 0.14)'
+        : 'rgba(16, 185, 129, 0.10)'
       : isDark
-        ? 'rgba(59, 130, 246, 0.12)'
-        : 'rgba(0, 71, 255, 0.09)';
+        ? 'rgba(59, 130, 246, 0.14)'
+        : 'rgba(59, 130, 246, 0.10)';
 
   return (
     <div className="h-[116px] w-full rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-recessed)] p-2 flex flex-col justify-between">

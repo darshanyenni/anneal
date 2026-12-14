@@ -26,50 +26,50 @@ export interface CanvasTheme {
 
 const LIGHT_CANVAS_THEME: CanvasTheme = {
   isDark: false,
-  canvas: '#F4F6F9',
+  canvas: '#F4F8FF',
   surface: '#FFFFFF',
-  recessed: '#EAEFF5',
-  hairline: '#D5DCE6',
-  waterFill: '#E5ECF4',
-  inkPrimary: '#111827',
-  inkSecondary: '#4B5563',
-  inkMuted: '#6B7280',
-  quantum: '#2563EB',
-  quantumRgb: '37, 99, 235',
+  recessed: '#E6F0FF',
+  hairline: '#BFD4F5',
+  waterFill: '#E6F0FF',
+  inkPrimary: '#091747',
+  inkSecondary: '#1746A2',
+  inkMuted: '#4A6BA8',
+  quantum: '#3B82F6',
+  quantumRgb: '59, 130, 246',
   quantumGlow: 'transparent',
-  classical: '#EA580C',
-  classicalRgb: '234, 88, 12',
-  ground: '#16A34A',
-  groundRgb: '22, 163, 74',
+  classical: '#F97316',
+  classicalRgb: '249, 115, 22',
+  ground: '#10B981',
+  groundRgb: '16, 185, 129',
   groundGlow: 'transparent',
   bifurcation: '#7C3AED',
-  gridDot: 'rgba(17, 24, 39, 0.12)',
-  mapStroke: 'rgba(17, 24, 39, 0.08)',
-  mapArterial: 'rgba(17, 24, 39, 0.05)',
+  gridDot: 'rgba(23, 70, 162, 0.14)',
+  mapStroke: 'rgba(23, 70, 162, 0.10)',
+  mapArterial: 'rgba(23, 70, 162, 0.06)',
 };
 
 const DARK_CANVAS_THEME: CanvasTheme = {
   isDark: true,
-  canvas: '#0B111B',
-  surface: '#111927',
-  recessed: '#182234',
-  hairline: '#243247',
-  waterFill: '#101827',
-  inkPrimary: '#F1F5F9',
-  inkSecondary: '#94A3B8',
-  inkMuted: '#64748B',
-  quantum: '#3984F6',
-  quantumRgb: '57, 132, 246',
+  canvas: '#091747',
+  surface: '#0D2C8E',
+  recessed: '#0B216B',
+  hairline: '#1746A2',
+  waterFill: '#071238',
+  inkPrimary: '#E6F0FF',
+  inkSecondary: '#7DB2FF',
+  inkMuted: '#7DB2FF',
+  quantum: '#3B82F6',
+  quantumRgb: '59, 130, 246',
   quantumGlow: 'transparent',
-  classical: '#F28B45',
-  classicalRgb: '242, 139, 69',
-  ground: '#36B37E',
-  groundRgb: '54, 179, 126',
+  classical: '#F97316',
+  classicalRgb: '249, 115, 22',
+  ground: '#10B981',
+  groundRgb: '16, 185, 129',
   groundGlow: 'transparent',
   bifurcation: '#A78BFA',
-  gridDot: 'rgba(241, 245, 249, 0.10)',
-  mapStroke: 'rgba(241, 245, 249, 0.08)',
-  mapArterial: 'rgba(241, 245, 249, 0.05)',
+  gridDot: 'rgba(125, 178, 255, 0.14)',
+  mapStroke: 'rgba(125, 178, 255, 0.10)',
+  mapArterial: 'rgba(125, 178, 255, 0.06)',
 };
 
 export function getCanvasTheme(isDark: boolean): CanvasTheme {
@@ -403,13 +403,13 @@ export function drawDisruptions(
     ctx.beginPath();
     ctx.arc(px, py, radPx * pulse, 0, Math.PI * 2);
     ctx.setLineDash([4, 3]);
-    ctx.strokeStyle = '#E45B62';
+    ctx.strokeStyle = '#EF4444';
     ctx.lineWidth = 1.4;
     ctx.stroke();
 
     // Red Disruption warning triangle
     ctx.setLineDash([]);
-    ctx.fillStyle = '#E45B62';
+    ctx.fillStyle = '#EF4444';
     ctx.strokeStyle = theme.surface;
     ctx.lineWidth = 1.4;
     ctx.beginPath();
@@ -430,10 +430,10 @@ export function drawDisruptions(
     const textW = ctx.measureText(d.label).width + 10;
     ctx.fillStyle = theme.surface;
     ctx.fillRect(px - textW / 2, py + 10, textW, 15);
-    ctx.strokeStyle = 'rgba(228, 91, 98, 0.65)';
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.65)';
     ctx.lineWidth = 1;
     ctx.strokeRect(px - textW / 2, py + 10, textW, 15);
-    ctx.fillStyle = '#E45B62';
+    ctx.fillStyle = '#EF4444';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(d.label, px, py + 17.5);

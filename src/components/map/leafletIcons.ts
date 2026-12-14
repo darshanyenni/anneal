@@ -11,7 +11,7 @@ export function createWarehouseIcon(label: string): L.DivIcon {
           <path d="M13 20v-7h4v7" />
         </svg>
       </div>
-      <div style="margin-top:2px;padding:1px 5px;border-radius:4px;background:rgba(17,25,39,0.9);color:#F1F5F9;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:600;white-space:nowrap;border:1px solid rgba(34,184,165,0.65);">
+      <div style="margin-top:2px;padding:1px 5px;border-radius:4px;background:rgba(9,23,71,0.92);color:#E6F0FF;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:600;white-space:nowrap;border:1px solid #1746A2;">
         ${label}
       </div>
     </div>
@@ -29,8 +29,8 @@ export function createTruckIcon(
   selected: boolean,
   overloaded: boolean
 ): L.DivIcon {
-  const bg = overloaded ? '#E45B62' : '#36B37E';
-  const ring = selected ? '0 0 0 3px #3984F6, 0 2px 8px rgba(0,0,0,0.45)' : '0 2px 6px rgba(0,0,0,0.35)';
+  const bg = overloaded ? '#EF4444' : '#10B981';
+  const ring = selected ? '0 0 0 3px #3B82F6, 0 2px 8px rgba(0,0,0,0.45)' : '0 2px 6px rgba(0,0,0,0.35)';
   const html = `
     <div style="display:flex;align-items:center;gap:3px;transform:translate(-50%,-50%);padding:2px 6px 2px 4px;border-radius:6px;background:${bg};border:1.5px solid #FFFFFF;box-shadow:${ring};color:#FFFFFF;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;white-space:nowrap;">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -58,15 +58,15 @@ export function createCustomerIcon(
 ): L.DivIcon {
   if (highlighted && stopNumber !== null) {
     const html = `
-      <div style="transform:translate(-50%,-50%);width:18px;height:18px;border-radius:9999px;background:#3984F6;border:1.5px solid #FFFFFF;color:#FFFFFF;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,0.4);">
+      <div style="transform:translate(-50%,-50%);width:18px;height:18px;border-radius:9999px;background:#3B82F6;border:1.5px solid #FFFFFF;color:#FFFFFF;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,0.4);">
         ${stopNumber}
       </div>
     `;
     return L.divIcon({ className: '', html, iconSize: [0, 0], iconAnchor: [0, 0] });
   }
 
-  const fill = priority === 3 ? '#F3B84B' : '#F1F5F9';
-  const stroke = priority === 3 ? '#78350F' : '#1E293B';
+  const fill = priority === 3 ? '#F59E0B' : '#E6F0FF';
+  const stroke = priority === 3 ? '#78350F' : '#091747';
   const html = `
     <div style="transform:translate(-50%,-50%);width:9px;height:9px;border-radius:9999px;background:${fill};border:1.5px solid ${stroke};box-shadow:0 1px 2px rgba(0,0,0,0.3);"></div>
   `;
@@ -76,7 +76,7 @@ export function createCustomerIcon(
 export function createDisruptionIcon(label: string): L.DivIcon {
   const html = `
     <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);">
-      <div style="width:24px;height:24px;border-radius:6px;background:#E45B62;border:1.5px solid #FFFFFF;color:#FFFFFF;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(228,91,98,0.45);">
+      <div style="width:24px;height:24px;border-radius:6px;background:#EF4444;border:1.5px solid #FFFFFF;color:#FFFFFF;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(239,68,68,0.45);">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
           <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/>
           <path d="M12 9v4"/>

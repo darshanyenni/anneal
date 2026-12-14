@@ -139,14 +139,14 @@ export function renderSchedulingResonance(
     let stroke = quantumStroke;
 
     if (isConflict) {
-      fill = 'rgba(228, 91, 98, 0.22)';
-      stroke = '#E45B62';
+      fill = 'rgba(239, 68, 68, 0.24)';
+      stroke = '#EF4444';
     } else if (isWarning) {
-      fill = 'rgba(217, 119, 6, 0.20)';
-      stroke = '#D97706';
+      fill = 'rgba(245, 158, 11, 0.22)';
+      stroke = '#F59E0B';
     } else if (mode === 'classical') {
-      fill = theme.isDark ? 'rgba(241, 245, 249, 0.08)' : 'rgba(17, 24, 39, 0.07)';
-      stroke = theme.inkSecondary;
+      fill = theme.isDark ? 'rgba(249, 115, 22, 0.14)' : 'rgba(249, 115, 22, 0.10)';
+      stroke = theme.classical;
     }
 
     ctx.fillStyle = fill;
@@ -157,7 +157,7 @@ export function renderSchedulingResonance(
       ctx.beginPath();
       ctx.rect(x1, by, bw, blockH);
       ctx.clip();
-      ctx.strokeStyle = '#E45B62';
+      ctx.strokeStyle = '#EF4444';
       ctx.lineWidth = 1;
       for (let off = -blockH; off < bw + blockH; off += 6) {
         ctx.beginPath();
@@ -188,7 +188,7 @@ export function renderSchedulingResonance(
     if (isConflict && bw >= 14) {
       const wx = x1 + bw - 6;
       const wy = by + 4;
-      ctx.fillStyle = '#E45B62';
+      ctx.fillStyle = '#EF4444';
       ctx.beginPath();
       ctx.moveTo(wx, wy - 3);
       ctx.lineTo(wx + 3.5, wy + 3);

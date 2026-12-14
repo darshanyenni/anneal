@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Eye, EyeOff, Fuel, Globe, Network } from 'lucide-react';
+import { Eye, EyeOff, Fuel, Globe, Network, X } from 'lucide-react';
 import { BlueprintStage } from '@/components/canvas/BlueprintStage';
 import { RouteLeafletMap } from '@/components/map/RouteLeafletMap';
 import { TruckIcon } from '@/components/icons/LogisticsIcons';
@@ -37,6 +37,18 @@ export function RouteOptimizationWorkspace() {
   useEffect(() => {
     return annealWorkerClient.subscribe((s) => setSnapshot(s));
   }, []);
+
+  useEffect(() => {
+    if (!fuelEditOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setFuelEditOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [fuelEditOpen]);
 
   const isClassicalFocused = phaseCurtain >= 75;
   const qSol =
@@ -155,76 +167,98 @@ export function RouteOptimizationWorkspace() {
             </button>
 
             {fuelEditOpen && (
-              <div className="absolute right-0 top-full mt-1.5 z-50 w-64 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 shadow-lg space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[10px] font-medium text-[var(--ink-secondary)]">
-                    INR Fuel Cost Estimator
-                  </span>
-                  <div className="inline-flex rounded border border-[var(--border-hairline)] bg-[var(--bg-recessed)] p-0.5 font-mono text-[10px]">
-                    <button
-                      type="button"
-                      onClick={() => setFuelMode('diesel')}
-                      className={cn(
-                        'px-1.5 py-0.5 rounded cursor-pointer',
-                        fuelMode === 'diesel'
-                          ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] font-medium'
-                          : 'text-[var(--ink-muted)]'
-                      )}
-                    >
-                      Diesel
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFuelMode('ev')}
-                      className={cn(
-                        'px-1.5 py-0.5 rounded cursor-pointer',
-                        fuelMode === 'ev'
-                          ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] font-medium'
-                          : 'text-[var(--ink-muted)]'
-                      )}
-                    >
-                      EV
-                    </button>
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setFuelEditOpen(false)}
+                  aria-hidden="true"
+                />
+                <div
+                  role="dialog"
+                  aria-label="INR Fuel Cost Estimator"
+                  className="absolute right-0 top-full mt-1.5 z-50 w-72 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 shadow-xl space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-hairline)]">
+                    <span className="font-mono text-[10.5px] font-semibold text-[var(--ink-primary)] truncate">
+                      INR Fuel Cost Estimator
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="inline-flex rounded border border-[var(--border-hairline)] bg-[var(--bg-recessed)] p-0.5 font-mono text-[10px]">
+                        <button
+                          type="button"
+                          onClick={() => setFuelMode('diesel')}
+                          className={cn(
+                            'px-1.5 py-0.5 rounded cursor-pointer transition-colors',
+                            fuelMode === 'diesel'
+                              ? 'bg-[#3B82F6] text-[#FFFFFF] font-medium'
+                              : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                          )}
+                        >
+                          Diesel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFuelMode('ev')}
+                          className={cn(
+                            'px-1.5 py-0.5 rounded cursor-pointer transition-colors',
+                            fuelMode === 'ev'
+                              ? 'bg-[#3B82F6] text-[#FFFFFF] font-medium'
+                              : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                          )}
+                        >
+                          EV
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setFuelEditOpen(false)}
+                        aria-label="Close Fuel Cost panel"
+                        title="Close Fuel Cost panel (Esc)"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded border border-[var(--border-hairline)] bg-[var(--bg-recessed)] text-[var(--ink-primary)] hover:bg-[#3B82F6] hover:border-[#3B82F6] hover:text-[#E6F0FF] transition-colors cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <label className="block space-y-1">
+                    <span className="font-mono text-[10px] text-[var(--ink-secondary)]">
+                      {fuelMode === 'diesel' ? 'Diesel Rate (₹ / L)' : 'EV Tariff (₹ / kWh)'}
+                    </span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="1"
+                      max="500"
+                      value={fuelPricePerL}
+                      onChange={(e) => setFuelPricePerL(Number(e.target.value) || 104.11)}
+                      className="w-full h-7 rounded border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2 font-tabular text-[11px] text-[var(--ink-primary)] focus:outline-none focus:ring-1 focus:ring-[#3B82F6]"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="font-mono text-[10px] text-[var(--ink-secondary)]">
+                      {fuelMode === 'diesel' ? 'Efficiency (km / L)' : 'Efficiency (km / kWh)'}
+                    </span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0.5"
+                      max="40"
+                      value={fuelEfficiencyKmPerL}
+                      onChange={(e) =>
+                        setFuelEfficiencyKmPerL(Number(e.target.value) || 6.5)
+                      }
+                      className="w-full h-7 rounded border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2 font-tabular text-[11px] text-[var(--ink-primary)] focus:outline-none focus:ring-1 focus:ring-[#3B82F6]"
+                    />
+                  </label>
+                  <div className="pt-1.5 border-t border-[var(--border-hairline)] font-tabular text-[10px] text-[var(--ink-secondary)]">
+                    {(totalDistKm / Math.max(0.5, fuelEfficiencyKmPerL)).toFixed(1)}{' '}
+                    {fuelMode === 'diesel' ? 'L' : 'kWh'} × ₹{fuelPricePerL.toFixed(2)} ={' '}
+                    <span className="text-[var(--ink-primary)] font-semibold">
+                      {formatINR(estFuelCost)}
+                    </span>
                   </div>
                 </div>
-                <label className="block space-y-1">
-                  <span className="font-mono text-[10px] text-[var(--ink-muted)]">
-                    {fuelMode === 'diesel' ? 'Diesel Rate (₹ / L)' : 'EV Tariff (₹ / kWh)'}
-                  </span>
-                  <input
-                    type="number"
-                    step="0.5"
-                    min="1"
-                    max="500"
-                    value={fuelPricePerL}
-                    onChange={(e) => setFuelPricePerL(Number(e.target.value) || 104.11)}
-                    className="w-full h-7 rounded border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2 font-tabular text-[11px] text-[var(--ink-primary)]"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="font-mono text-[10px] text-[var(--ink-muted)]">
-                    {fuelMode === 'diesel' ? 'Efficiency (km / L)' : 'Efficiency (km / kWh)'}
-                  </span>
-                  <input
-                    type="number"
-                    step="0.5"
-                    min="0.5"
-                    max="40"
-                    value={fuelEfficiencyKmPerL}
-                    onChange={(e) =>
-                      setFuelEfficiencyKmPerL(Number(e.target.value) || 6.5)
-                    }
-                    className="w-full h-7 rounded border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2 font-tabular text-[11px] text-[var(--ink-primary)]"
-                  />
-                </label>
-                <div className="pt-1 border-t border-[var(--border-hairline)] font-tabular text-[10px] text-[var(--ink-muted)]">
-                  {(totalDistKm / Math.max(0.5, fuelEfficiencyKmPerL)).toFixed(1)}{' '}
-                  {fuelMode === 'diesel' ? 'L' : 'kWh'} × ₹{fuelPricePerL.toFixed(2)} ={' '}
-                  <span className="text-[var(--ink-primary)] font-medium">
-                    {formatINR(estFuelCost)}
-                  </span>
-                </div>
-              </div>
+              </>
             )}
           </div>
         </div>

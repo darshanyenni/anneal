@@ -87,7 +87,7 @@ function drawWarehouseGlyph(
 
   // Main front warehouse facade
   ctx.fillStyle = fillColor;
-  ctx.strokeStyle = selected ? '#3984F6' : strokeColor;
+  ctx.strokeStyle = selected ? '#3B82F6' : strokeColor;
   ctx.lineWidth = selected ? 2.2 : 1.6;
   ctx.beginPath();
   ctx.moveTo(cx - 9, cy + 7);
@@ -105,7 +105,7 @@ function drawWarehouseGlyph(
     ctx.lineTo(cx + 5, cy + 5);
     ctx.moveTo(cx + 5, cy - 3);
     ctx.lineTo(cx - 5, cy + 5);
-    ctx.strokeStyle = '#E45B62';
+    ctx.strokeStyle = '#EF4444';
     ctx.lineWidth = 1.6;
     ctx.stroke();
   } else {
@@ -243,7 +243,7 @@ export function renderWarehouseLattice(
     ctx.globalAlpha = dim ? 0.25 : 1;
     ctx.beginPath();
     ctx.arc(px, py, isSelectedCust ? 3.5 : 2.6, 0, Math.PI * 2);
-    ctx.fillStyle = isSelectedCust ? '#22B8A5' : theme.isDark ? '#1E2534' : theme.surface;
+    ctx.fillStyle = isSelectedCust ? '#22B8A5' : theme.isDark ? '#0B216B' : theme.surface;
     ctx.fill();
     ctx.strokeStyle = theme.inkPrimary;
     ctx.lineWidth = 1;
@@ -275,10 +275,10 @@ export function renderWarehouseLattice(
 
     ctx.fillStyle = theme.surface;
     ctx.fillRect(chosen.x, chosen.y, tw, th);
-    ctx.strokeStyle = isAlert ? '#E45B62' : 'rgba(34, 184, 165, 0.65)';
+    ctx.strokeStyle = isAlert ? '#EF4444' : 'rgba(34, 184, 165, 0.65)';
     ctx.lineWidth = 1;
     ctx.strokeRect(chosen.x, chosen.y, tw, th);
-    ctx.fillStyle = isAlert ? '#E45B62' : theme.inkPrimary;
+    ctx.fillStyle = isAlert ? '#EF4444' : theme.inkPrimary;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(tag, chosen.x + tw / 2, chosen.y + th / 2);
@@ -295,12 +295,12 @@ export function renderWarehouseLattice(
     ctx.beginPath();
     ctx.setLineDash([3, 3]);
     ctx.arc(hx, hy, 14.5, 0, Math.PI * 2);
-    ctx.strokeStyle = '#E45B62';
+    ctx.strokeStyle = '#EF4444';
     ctx.lineWidth = 1.6;
     ctx.stroke();
     ctx.restore();
 
-    drawWarehouseGlyph(ctx, hx, hy, '#E45B62', theme.surface, '#E45B62', true, selectedHubId === hId);
+    drawWarehouseGlyph(ctx, hx, hy, '#EF4444', theme.surface, '#EF4444', true, selectedHubId === hId);
     placeBadge(hx, hy, `H${String(hId + 1).padStart(2, '0')} · OFFLINE`, true);
   }
 
@@ -317,9 +317,9 @@ export function renderWarehouseLattice(
     const isWarning = !isOverloaded && loadPct > 85;
     const isSelected = selectedHubId === hId;
     const hubColor = isOverloaded
-      ? '#E45B62'
+      ? '#EF4444'
       : isWarning
-        ? '#F3B84B'
+        ? '#F59E0B'
         : '#22B8A5';
 
     // Single inner circular capacity/utilization ring

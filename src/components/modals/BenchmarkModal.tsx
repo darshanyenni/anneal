@@ -243,11 +243,11 @@ export function BenchmarkModal() {
 
 function DualAxisBenchmarkChart({ results }: { results: BenchmarkPointResult[] }) {
   const { isDark } = useTheme();
-  const axisStroke = isDark ? '#252C3B' : '#D8D4C9';
-  const labelStroke = isDark ? '#9BA3B4' : '#575B62';
-  const groundHex = isDark ? '#10B981' : '#009965';
-  const groundFill = isDark ? 'rgba(16, 185, 129, 0.25)' : 'rgba(0, 153, 101, 0.25)';
-  const quantumHex = isDark ? '#3B82F6' : '#0047FF';
+  const axisStroke = isDark ? '#1746A2' : '#BFD4F5';
+  const labelStroke = isDark ? '#7DB2FF' : '#1746A2';
+  const groundHex = '#10B981';
+  const groundFill = 'rgba(16, 185, 129, 0.25)';
+  const quantumHex = '#3B82F6';
   const w = 540;
   const h = 132;
   const padL = 42;
