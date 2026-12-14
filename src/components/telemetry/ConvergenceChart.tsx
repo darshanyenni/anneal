@@ -62,18 +62,18 @@ export function ConvergenceChart({
 
   const areaPath = `${quantumPath} L${toX(lastStep).toFixed(1)},${(padT + plotH).toFixed(1)} L${toX(firstStep).toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
 
-  const gridStroke = isDark ? '#1746A2' : '#BFD4F5';
-  const labelFill = isDark ? '#7DB2FF' : '#4A6BA8';
+  const gridStroke = isDark ? '#1E293B' : '#D5DCE6';
+  const labelFill = isDark ? '#94A3B8' : '#6B7280';
   const cStroke = '#F97316';
-  const qStroke = status === 'converged' ? '#10B981' : '#3B82F6';
+  const qStroke = status === 'converged' ? '#10B981' : '#2563EB';
   const qFill =
     status === 'converged'
       ? isDark
         ? 'rgba(16, 185, 129, 0.14)'
         : 'rgba(16, 185, 129, 0.10)'
       : isDark
-        ? 'rgba(59, 130, 246, 0.14)'
-        : 'rgba(59, 130, 246, 0.10)';
+        ? 'rgba(37, 99, 235, 0.14)'
+        : 'rgba(37, 99, 235, 0.10)';
 
   return (
     <div className="h-[116px] w-full rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-recessed)] p-2 flex flex-col justify-between">

@@ -290,7 +290,7 @@ export function ShipmentsManagementView() {
         <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-recessed)]/70 dark:bg-[#1746A2]/55 font-mono text-[10px] text-[var(--ink-secondary)]">
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-recessed)]/60 font-mono text-[10px] text-[var(--ink-secondary)]">
                 <th className="py-2.5 px-3 font-medium">Shipment ID</th>
                 <th className="py-2.5 px-3 font-medium">Destination &amp; Coords</th>
                 <th className="py-2.5 px-3 font-medium">Demand</th>

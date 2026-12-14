@@ -34,7 +34,7 @@ const MODULE_CARDS: {
     description:
       'Multi-truck route optimization, fuel cost (₹) tracking, and live road disruption rerouting.',
     accentVar: 'var(--accent-quantum)',
-    spotlightColor: '#3B82F6',
+    spotlightColor: '#3984F6',
     target: { domain: 'routing', section: 'routing' },
   },
   {
@@ -54,7 +54,7 @@ const MODULE_CARDS: {
     description:
       'Conflict-free loading bay timelines and delivery wave coordination.',
     accentVar: 'var(--accent-bifurcation)',
-    spotlightColor: '#7DB2FF',
+    spotlightColor: '#A78BFA',
     target: { domain: 'scheduling', section: 'scheduling' },
   },
   {
@@ -64,7 +64,7 @@ const MODULE_CARDS: {
     description:
       'Daily shipment CRUD, fleet availability controls, and CSV dataset import/export.',
     accentVar: 'var(--accent-ground)',
-    spotlightColor: '#10B981',
+    spotlightColor: '#36B37E',
     target: { section: 'overview' },
   },
 ];
@@ -242,12 +242,12 @@ export function AnnealHero() {
         <DotGrid
           dotSize={3.2}
           gap={28}
-          baseColor={isDark ? '#1746A2' : '#BFD4F5'}
-          activeColor={isDark ? '#7DB2FF' : '#3B82F6'}
+          baseColor={isDark ? '#1E293B' : '#CFD6E0'}
+          activeColor="#2563EB"
           proximity={120}
           strength={0.18}
           glow={isDark ? 0.35 : 0.12}
-          opacity={isDark ? 0.36 : 0.3}
+          opacity={isDark ? 0.32 : 0.25}
           fade={0.35}
           mouseInteraction
           clickShock={false}
@@ -256,7 +256,7 @@ export function AnnealHero() {
 
       {/* Dimensional 3D Perspective Logistics Grid & Subtle Route-Node Glow Backdrop */}
       <div
-        className="pointer-events-none fixed inset-x-0 bottom-0 h-[62vh] z-0 overflow-hidden opacity-55"
+        className="pointer-events-none fixed inset-x-0 bottom-0 h-[62vh] z-0 overflow-hidden opacity-50"
         aria-hidden="true"
       >
         <div
@@ -269,13 +269,13 @@ export function AnnealHero() {
           <svg viewBox="0 0 800 400" className="w-full h-full">
             <defs>
               <linearGradient id="meshFade" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#3B82F6" stopOpacity="0.02" />
-                <stop offset="50%" stopColor={isDark ? '#7DB2FF' : '#3B82F6'} stopOpacity="0.28" />
-                <stop offset="100%" stopColor="#10B981" stopOpacity="0.1" />
+                <stop offset="0%" stopColor={isDark ? '#3984F6' : '#2563EB'} stopOpacity="0.02" />
+                <stop offset="50%" stopColor={isDark ? '#3984F6' : '#2563EB'} stopOpacity="0.24" />
+                <stop offset="100%" stopColor={isDark ? '#36B37E' : '#16A34A'} stopOpacity="0.08" />
               </linearGradient>
               <radialGradient id="routeNodeGlow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor={isDark ? '#7DB2FF' : '#3B82F6'} stopOpacity="0.48" />
-                <stop offset="100%" stopColor="#3B82F6" stopOpacity="0" />
+                <stop offset="0%" stopColor={isDark ? '#3984F6' : '#2563EB'} stopOpacity="0.45" />
+                <stop offset="100%" stopColor={isDark ? '#3984F6' : '#2563EB'} stopOpacity="0" />
               </radialGradient>
             </defs>
 
@@ -303,7 +303,7 @@ export function AnnealHero() {
                   y1="20"
                   x2={x}
                   y2="380"
-                  stroke={isDark ? 'rgba(125,178,255,0.16)' : 'rgba(59,130,246,0.12)'}
+                  stroke={isDark ? 'rgba(57,132,246,0.12)' : 'rgba(37,99,235,0.10)'}
                   strokeWidth="1"
                 />
               );
@@ -311,9 +311,9 @@ export function AnnealHero() {
 
             {/* Subtle Animated Route-Node Glows along 3D Grid */}
             {[
-              { cx: 196, cy: 170, dur: '4.2s', color: '#3B82F6' },
-              { cx: 404, cy: 226, dur: '5.1s', color: '#7DB2FF' },
-              { cx: 612, cy: 184, dur: '4.7s', color: '#10B981' },
+              { cx: 196, cy: 170, dur: '4.2s', color: isDark ? '#3984F6' : '#2563EB' },
+              { cx: 404, cy: 226, dur: '5.1s', color: isDark ? '#22B8A5' : '#0D9488' },
+              { cx: 612, cy: 184, dur: '4.7s', color: isDark ? '#36B37E' : '#16A34A' },
             ].map((node, idx) => (
               <g key={idx}>
                 <circle cx={node.cx} cy={node.cy} r="28" fill="url(#routeNodeGlow)" opacity="0.55">
@@ -393,7 +393,7 @@ export function AnnealHero() {
           <button
             type="button"
             onClick={() => enterSimulator({ domain: 'routing', section: 'routing' })}
-            className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-[11px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:border-[#7DB2FF] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-[11px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:border-[var(--ink-muted)] transition-colors cursor-pointer"
           >
             <span>ROUTE PLANNER</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -450,7 +450,7 @@ export function AnnealHero() {
               whileTap={{ scale: 0.98 }}
               transition={{ type: 'spring', stiffness: 420, damping: 32 }}
               onClick={() => enterSimulator({ domain: 'routing', section: 'routing' })}
-              className="inline-flex h-10 items-center gap-2 px-5 rounded-[7px] bg-[#3B82F6] hover:bg-[#1746A2] focus-visible:bg-[#1746A2] text-[#FFFFFF] hover:text-[#E6F0FF] font-mono text-[12px] font-semibold tracking-[0.04em] shadow-[0_6px_18px_-6px_rgba(59,130,246,0.7),inset_0_1px_0_rgba(125,178,255,0.45)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7DB2FF]"
+              className="inline-flex h-10 items-center gap-2 px-5 rounded-[7px] bg-[#2563EB] hover:bg-[#1D4ED8] focus-visible:bg-[#1D4ED8] text-[#FFFFFF] hover:text-[#FFFFFF] font-mono text-[12px] font-semibold tracking-[0.04em] shadow-[0_6px_18px_-6px_rgba(37,99,235,0.65),inset_0_1px_0_rgba(255,255,255,0.2)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA]"
             >
               <RoutePathIcon className="h-4 w-4 text-[#FFFFFF]" />
               <span>OPEN ROUTE PLANNER</span>
@@ -500,10 +500,10 @@ export function AnnealHero() {
                   }
                 }}
                 className={cn(
-                  'group h-full rounded-xl p-4 cursor-pointer border border-[var(--border-hairline)] [background-color:var(--bg-surface)] flex flex-col justify-between transition-all duration-200 hover:border-[#7DB2FF]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]',
+                  'group h-full rounded-xl p-4 cursor-pointer border border-[var(--border-hairline)] [background-color:var(--bg-surface)] flex flex-col justify-between transition-shadow duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-quantum)]',
                   isDark
-                    ? 'shadow-[0_4px_14px_-4px_rgba(4,12,42,0.55),0_18px_36px_-16px_rgba(4,12,42,0.85),inset_0_1px_0_rgba(125,178,255,0.32)] hover:shadow-[0_10px_22px_-6px_rgba(4,12,42,0.65),0_24px_44px_-16px_rgba(59,130,246,0.28),inset_0_1px_0_rgba(125,178,255,0.5)]'
-                    : 'shadow-[0_4px_12px_-4px_rgba(9,23,71,0.08),0_16px_32px_-16px_rgba(9,23,71,0.16),inset_0_1px_0_rgba(255,255,255,0.95)] hover:shadow-[0_8px_20px_-6px_rgba(23,70,162,0.16),0_22px_38px_-14px_rgba(59,130,246,0.2),inset_0_1px_0_rgba(255,255,255,1)]'
+                    ? 'shadow-[0_4px_12px_-4px_rgba(2,6,23,0.45),0_18px_36px_-16px_rgba(2,6,23,0.72),inset_0_1px_0_rgba(255,255,255,0.14)] hover:shadow-[0_8px_20px_-6px_rgba(2,6,23,0.55),0_24px_42px_-16px_rgba(2,6,23,0.85),inset_0_1px_0_rgba(255,255,255,0.2)]'
+                    : 'shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08),0_16px_32px_-16px_rgba(15,23,42,0.16),inset_0_1px_0_rgba(255,255,255,0.95)] hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12),0_22px_38px_-14px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,1)]'
                 )}
                 style={{
                   '--spotlight-card-surface': 'var(--bg-surface)',

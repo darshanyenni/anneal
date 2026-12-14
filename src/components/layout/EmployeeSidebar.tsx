@@ -185,7 +185,7 @@ export function EmployeeSidebar() {
                   className={cn(
                     'w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[12px] font-medium transition-colors cursor-pointer border',
                     active
-                      ? 'bg-[var(--bg-recessed)] dark:bg-[#1746A2]/75 text-[var(--ink-primary)] border-[var(--border-hairline)] shadow-[inset_0_1px_0_rgba(125,178,255,0.22)]'
+                      ? 'bg-[var(--bg-recessed)] text-[var(--ink-primary)] border-[var(--border-hairline)]'
                       : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-recessed)]/60 hover:text-[var(--ink-primary)] border-transparent'
                   )}
                 >

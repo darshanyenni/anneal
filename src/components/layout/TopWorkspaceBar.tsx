@@ -104,7 +104,7 @@ export function TopWorkspaceBar() {
   };
 
   return (
-    <header className="h-[52px] shrink-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] dark:bg-[#091747] px-3 md:px-4 flex items-center justify-between gap-2 select-none">
+    <header className="h-[52px] shrink-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 md:px-4 flex items-center justify-between gap-2 select-none">
       {/* Left: Sidebar Toggle + Module Title */}
       <div className="flex items-center gap-2.5 min-w-0">
         {!sidebarOpen && (
@@ -182,7 +182,7 @@ export function TopWorkspaceBar() {
                   className={cn(
                     'px-2.5 py-1 rounded text-[11px] font-mono font-medium transition-colors cursor-pointer',
                     active
-                      ? 'bg-[var(--bg-surface)] dark:bg-[#1746A2] text-[var(--ink-primary)] shadow-xs border border-[var(--border-hairline)]'
+                      ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs border border-[var(--border-hairline)]'
                       : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] border border-transparent'
                   )}
                 >

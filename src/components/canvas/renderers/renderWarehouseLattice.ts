@@ -243,7 +243,7 @@ export function renderWarehouseLattice(
     ctx.globalAlpha = dim ? 0.25 : 1;
     ctx.beginPath();
     ctx.arc(px, py, isSelectedCust ? 3.5 : 2.6, 0, Math.PI * 2);
-    ctx.fillStyle = isSelectedCust ? '#22B8A5' : theme.isDark ? '#0B216B' : theme.surface;
+    ctx.fillStyle = isSelectedCust ? '#14B8A6' : theme.isDark ? '#131C31' : theme.surface;
     ctx.fill();
     ctx.strokeStyle = theme.inkPrimary;
     ctx.lineWidth = 1;

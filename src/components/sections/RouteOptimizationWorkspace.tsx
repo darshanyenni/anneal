@@ -190,7 +190,7 @@ export function RouteOptimizationWorkspace() {
                           className={cn(
                             'px-1.5 py-0.5 rounded cursor-pointer transition-colors',
                             fuelMode === 'diesel'
-                              ? 'bg-[#3B82F6] text-[#FFFFFF] font-medium'
+                              ? 'bg-[#2563EB] text-[#FFFFFF] font-medium'
                               : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                           )}
                         >
@@ -202,7 +202,7 @@ export function RouteOptimizationWorkspace() {
                           className={cn(
                             'px-1.5 py-0.5 rounded cursor-pointer transition-colors',
                             fuelMode === 'ev'
-                              ? 'bg-[#3B82F6] text-[#FFFFFF] font-medium'
+                              ? 'bg-[#2563EB] text-[#FFFFFF] font-medium'
                               : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                           )}
                         >
@@ -214,7 +214,7 @@ export function RouteOptimizationWorkspace() {
                         onClick={() => setFuelEditOpen(false)}
                         aria-label="Close Fuel Cost panel"
                         title="Close Fuel Cost panel (Esc)"
-                        className="inline-flex h-6 w-6 items-center justify-center rounded border border-[var(--border-hairline)] bg-[var(--bg-recessed)] text-[var(--ink-primary)] hover:bg-[#3B82F6] hover:border-[#3B82F6] hover:text-[#E6F0FF] transition-colors cursor-pointer"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded border border-[var(--border-hairline)] bg-[var(--bg-recessed)] text-[var(--ink-primary)] hover:bg-[#1E293B] hover:border-[#334155] hover:text-[#F8FAFC] transition-colors cursor-pointer"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -231,7 +231,7 @@ export function RouteOptimizationWorkspace() {
                       max="500"
                       value={fuelPricePerL}
                       onChange={(e) => setFuelPricePerL(Number(e.target.value) || 104.11)}
-                      className="w-full h-7 rounded border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2 font-tabular text-[11px] text-[var(--ink-primary)] focus:outline-none focus:ring-1 focus:ring-[#3B82F6]"
+                      className="w-full h-7 rounded border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2 font-tabular text-[11px] text-[var(--ink-primary)] focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
                     />
                   </label>
                   <label className="block space-y-1">
@@ -247,7 +247,7 @@ export function RouteOptimizationWorkspace() {
                       onChange={(e) =>
                         setFuelEfficiencyKmPerL(Number(e.target.value) || 6.5)
                       }
-                      className="w-full h-7 rounded border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2 font-tabular text-[11px] text-[var(--ink-primary)] focus:outline-none focus:ring-1 focus:ring-[#3B82F6]"
+                      className="w-full h-7 rounded border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2 font-tabular text-[11px] text-[var(--ink-primary)] focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
                     />
                   </label>
                   <div className="pt-1.5 border-t border-[var(--border-hairline)] font-tabular text-[10px] text-[var(--ink-secondary)]">

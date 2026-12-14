@@ -3,7 +3,7 @@ import L from 'leaflet';
 export function createWarehouseIcon(label: string): L.DivIcon {
   const html = `
     <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);">
-      <div style="width:30px;height:30px;border-radius:7px;background:#22B8A5;border:2px solid #FFFFFF;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.35);">
+      <div style="width:30px;height:30px;border-radius:7px;background:#14B8A6;border:2px solid #FFFFFF;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.35);">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M3 20V8l9-4 9 4v12" />
           <path d="M2 20h20" />
@@ -11,7 +11,7 @@ export function createWarehouseIcon(label: string): L.DivIcon {
           <path d="M13 20v-7h4v7" />
         </svg>
       </div>
-      <div style="margin-top:2px;padding:1px 5px;border-radius:4px;background:rgba(9,23,71,0.92);color:#E6F0FF;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:600;white-space:nowrap;border:1px solid #1746A2;">
+      <div style="margin-top:2px;padding:1px 5px;border-radius:4px;background:rgba(15,23,42,0.92);color:#F8FAFC;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:600;white-space:nowrap;border:1px solid #1E293B;">
         ${label}
       </div>
     </div>
@@ -58,15 +58,15 @@ export function createCustomerIcon(
 ): L.DivIcon {
   if (highlighted && stopNumber !== null) {
     const html = `
-      <div style="transform:translate(-50%,-50%);width:18px;height:18px;border-radius:9999px;background:#3B82F6;border:1.5px solid #FFFFFF;color:#FFFFFF;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,0.4);">
+      <div style="transform:translate(-50%,-50%);width:18px;height:18px;border-radius:9999px;background:#2563EB;border:1.5px solid #FFFFFF;color:#FFFFFF;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,0.4);">
         ${stopNumber}
       </div>
     `;
     return L.divIcon({ className: '', html, iconSize: [0, 0], iconAnchor: [0, 0] });
   }
 
-  const fill = priority === 3 ? '#F59E0B' : '#E6F0FF';
-  const stroke = priority === 3 ? '#78350F' : '#091747';
+  const fill = priority === 3 ? '#F59E0B' : '#F8FAFC';
+  const stroke = priority === 3 ? '#78350F' : '#0F172A';
   const html = `
     <div style="transform:translate(-50%,-50%);width:9px;height:9px;border-radius:9999px;background:${fill};border:1.5px solid ${stroke};box-shadow:0 1px 2px rgba(0,0,0,0.3);"></div>
   `;

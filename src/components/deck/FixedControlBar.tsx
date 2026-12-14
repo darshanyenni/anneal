@@ -336,7 +336,7 @@ export function FixedControlBar() {
         <Button
           type="button"
           onClick={isAnnealing ? pauseAnneal : igniteAnneal}
-          className="h-8 gap-1.5 rounded-md bg-[var(--accent-quantum)] hover:opacity-90 text-white font-mono text-[11px] font-medium px-3 cursor-pointer"
+          className="h-8 gap-1.5 rounded-md bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] font-mono text-[11px] font-medium px-3 cursor-pointer transition-colors"
         >
           {isAnnealing ? (
             <>
