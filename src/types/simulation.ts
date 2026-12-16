@@ -96,6 +96,13 @@ export type DatasetSource =
   | { kind: 'demo'; label: string }
   | { kind: 'uploaded'; filename: string; rowCount: number };
 
+export interface GeoBounds {
+  minLat: number;
+  maxLat: number;
+  minLng: number;
+  maxLng: number;
+}
+
 export interface ScenarioGraph {
   scenarioId: string;
   seed: number;
@@ -106,6 +113,7 @@ export interface ScenarioGraph {
   shipments: ShipmentTask[];
   docks: DockResource[];
   disruptions: DisruptionEvent[];
+  geoBounds?: GeoBounds;
 }
 
 // --- Solver Solution Payloads ---

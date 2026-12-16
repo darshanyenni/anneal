@@ -359,7 +359,12 @@ export function ShipmentsManagementView() {
                 rows.slice(0, 120).map((nd) => {
                 const pri = PRIORITY_LABEL[nd.priority] ?? PRIORITY_LABEL[1];
                 const assign = nodeAssignmentMap.get(nd.id);
-                const [lat, lng] = worldToLatLng(nd.x, nd.y, scenario.id);
+                const [lat, lng] = worldToLatLng(
+                  nd.x,
+                  nd.y,
+                  scenario.id,
+                  snapshot?.graph?.geoBounds
+                );
                 const isSched = status === 'converged';
 
                 return (

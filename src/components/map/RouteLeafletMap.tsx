@@ -43,6 +43,7 @@ function SingleRouteMapPane({
   >([]);
   const truckProgressRef = useRef(0);
   const prevScenarioRef = useRef('');
+  const prevBoundsKeyRef = useRef('');
 
   const {
     scenario,
@@ -109,7 +110,13 @@ function SingleRouteMapPane({
     const handleClick = (e: L.LeafletMouseEvent) => {
       const st = stateRef.current;
       if (!st.armedChaosTool) return;
-      const [wx, wy] = latLngToWorld(e.latlng.lat, e.latlng.lng, st.scenarioId);
+      const customBounds = annealWorkerClient.getLatestSnapshot()?.graph?.geoBounds;
+      const [wx, wy] = latLngToWorld(
+        e.latlng.lat,
+        e.latlng.lng,
+        st.scenarioId,
+        customBounds
+      );
       st.detonateChaos(wx, wy);
     };
     const handleMove = () => {
@@ -155,18 +162,33 @@ function SingleRouteMapPane({
       const st = stateRef.current;
       const sid = snap.scenarioId;
       const { graph, classicalSolution, quantumSolution } = snap;
+      const gb = graph.geoBounds;
       const nodes = graph.nodes;
       if (nodes.length === 0) return;
+
+      const boundsKey = gb
+        ? `${gb.minLat.toFixed(4)}:${gb.maxLat.toFixed(4)}:${gb.minLng.toFixed(4)}:${gb.maxLng.toFixed(4)}`
+        : `demo:${sid}`;
+      if (prevBoundsKeyRef.current !== boundsKey) {
+        prevBoundsKeyRef.current = boundsKey;
+        const map = mapRef.current;
+        if (map && gb) {
+          const sw = worldToLatLng(0.12, 0.88, sid, gb);
+          const ne = worldToLatLng(0.88, 0.12, sid, gb);
+          map.fitBounds([sw, ne], { padding: [24, 24], animate: false });
+        }
+      }
 
       // Disruptions
       for (const d of graph.disruptions) {
         const [dLat, dLng] = worldToLatLng(
           d.x > 1 ? d.x / 100 : d.x,
           d.y > 1 ? d.y / 100 : d.y,
-          sid
+          sid,
+          gb
         );
         L.circle([dLat, dLng], {
-          radius: worldRadiusToMeters(d.radius ?? 0.11, sid),
+          radius: worldRadiusToMeters(d.radius ?? 0.11, sid, gb),
           color: '#EF4444',
           weight: 1.5,
           dashArray: '5 4',
@@ -186,7 +208,7 @@ function SingleRouteMapPane({
         const isClassical = st.mode === 'classical';
         const sol = isClassical ? classicalSolution : quantumSolution;
         const depot = nodes[0];
-        const depotLatLng = worldToLatLng(depot.x, depot.y, sid);
+        const depotLatLng = worldToLatLng(depot.x, depot.y, sid, gb);
         const routeColor = isClassical ? '#F97316' : '#3B82F6';
         const cap = sol.vehicleCapacity ?? 120;
 
@@ -199,7 +221,7 @@ function SingleRouteMapPane({
                 ...route
                   .map((nid) => nodes[nid])
                   .filter(Boolean)
-                  .map((nd) => worldToLatLng(nd.x, nd.y, sid)),
+                  .map((nd) => worldToLatLng(nd.x, nd.y, sid, gb)),
                 depotLatLng,
               ];
               L.polyline(pts, {
@@ -234,7 +256,7 @@ function SingleRouteMapPane({
           for (const nid of route) {
             const nd = nodes[nid];
             if (!nd) continue;
-            pts.push(worldToLatLng(nd.x, nd.y, sid));
+            pts.push(worldToLatLng(nd.x, nd.y, sid, gb));
             routeLoad += nd.demand;
             routeDist += distKm(prevNd.x, prevNd.y, nd.x, nd.y);
             prevNd = nd;
@@ -289,7 +311,7 @@ function SingleRouteMapPane({
 
         for (let i = 1; i < nodes.length; i++) {
           const nd = nodes[i];
-          const [lat, lng] = worldToLatLng(nd.x, nd.y, sid);
+          const [lat, lng] = worldToLatLng(nd.x, nd.y, sid, gb);
           const assignment = nodeToTruckMap.get(i);
           const stopNum = selectedStopMap.get(i) ?? null;
 

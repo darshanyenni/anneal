@@ -1,5 +1,8 @@
 import { create } from 'zustand';
-import { latLngToWorld } from '@/engine/geoProjection';
+import {
+  normalizeDatasetCoordinates,
+  worldToLatLng,
+} from '@/engine/geoProjection';
 import { generateScenarioGraph } from '@/engine/scenarios';
 import { annealWorkerClient } from '@/engine/workerClient';
 import { parseStateFromUrl } from '@/utils/urlState';
@@ -913,11 +916,57 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       state.params.assetCount,
       state.disruptions
     );
-    const depot = base.nodes[0];
+    const rawDepot = base.nodes[0];
+    const [defLat, defLng] = worldToLatLng(
+      rawDepot.x,
+      rawDepot.y,
+      state.scenario.id
+    );
+
+    let rMinLat = Infinity;
+    let rMaxLat = -Infinity;
+    let rMinLng = Infinity;
+    let rMaxLng = -Infinity;
+    let sumLat = 0;
+    let sumLng = 0;
+    for (const r of rows) {
+      if (r.lat < rMinLat) rMinLat = r.lat;
+      if (r.lat > rMaxLat) rMaxLat = r.lat;
+      if (r.lng < rMinLng) rMinLng = r.lng;
+      if (r.lng > rMaxLng) rMaxLng = r.lng;
+      sumLat += r.lat;
+      sumLng += r.lng;
+    }
+    const meanLat = rows.length > 0 ? sumLat / rows.length : defLat;
+    const meanLng = rows.length > 0 ? sumLng / rows.length : defLng;
+
+    // Include central depot dynamically; center depot on dataset centroid if dataset is outside active corridor
+    const depotInCorridor =
+      rows.length > 0 &&
+      defLat >= rMinLat - 1.2 &&
+      defLat <= rMaxLat + 1.2 &&
+      defLng >= rMinLng - 1.2 &&
+      defLng <= rMaxLng + 1.2;
+
+    const depotLatLng = depotInCorridor
+      ? { lat: defLat, lng: defLng }
+      : { lat: meanLat, lng: meanLng };
+
+    const { coords, bounds } = normalizeDatasetCoordinates([
+      depotLatLng,
+      ...rows.map((r) => ({ lat: r.lat, lng: r.lng })),
+    ]);
+
+    const depot: ScenarioNode = {
+      ...rawDepot,
+      x: coords[0]?.[0] ?? 0.5,
+      y: coords[0]?.[1] ?? 0.5,
+    };
+
     const uploadedNodes: ScenarioNode[] = [
       depot,
       ...rows.map((r, idx) => {
-        const [wx, wy] = latLngToWorld(r.lat, r.lng, state.scenario.id);
+        const [wx, wy] = coords[idx + 1] ?? [0.5, 0.5];
         return {
           id: idx + 1,
           x: wx,
@@ -932,11 +981,20 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
         };
       }),
     ];
+
+    const scaledHubs = base.candidateHubs.map((h) => ({
+      ...h,
+      x: 0.12 + ((h.x - 0.05) / 0.9) * 0.76,
+      y: 0.12 + ((h.y - 0.05) / 0.9) * 0.76,
+    }));
+
     const nextScale = Math.max(1, uploadedNodes.length - 1);
     const nextGraph: ScenarioGraph = {
       ...base,
       nodeScale: nextScale,
       nodes: uploadedNodes,
+      candidateHubs: scaledHubs,
+      geoBounds: bounds,
     };
     const nextParams = { ...state.params, nodeScale: nextScale };
     set({
