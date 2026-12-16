@@ -14,13 +14,13 @@ export interface CorridorBounds {
 export const CORRIDOR_BOUNDS: Record<string, CorridorBounds> = {
   'deccan-monsoon': {
     id: 'deccan-monsoon',
-    label: 'Mumbai–Pune–Hyderabad Demo Corridor',
-    center: [18.2, 75.6],
-    zoom: 7,
-    minLat: 16.4,
-    maxLat: 19.6,
-    minLng: 72.7,
-    maxLng: 78.8,
+    label: 'Visakhapatnam & Andhra Pradesh Corridor',
+    center: [17.7041, 83.2976],
+    zoom: 8,
+    minLat: 16.5,
+    maxLat: 18.35,
+    minLng: 80.6,
+    maxLng: 83.95,
   },
   'rotterdam-ruhr': {
     id: 'rotterdam-ruhr',

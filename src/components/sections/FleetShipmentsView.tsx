@@ -35,7 +35,7 @@ export function FleetShipmentsView() {
   const [editingVeh, setEditingVeh] = useState<FleetVehicle | null>(null);
   const [vId, setVId] = useState('');
   const [vType, setVType] = useState('Box Truck 12T');
-  const [vHub, setVHub] = useState('MAIN DEPOT');
+  const [vHub, setVHub] = useState('VIZAG-AP CORE');
   const [vCap, setVCap] = useState('158');
   const [vFuelType, setVFuelType] = useState('Diesel');
   const [vEff, setVEff] = useState('6.5');
@@ -57,7 +57,7 @@ export function FleetShipmentsView() {
     setEditingVeh(null);
     setVId(`TRUCK-${String(fleet.length + 1).padStart(2, '0')}`);
     setVType('Box Truck 12T');
-    setVHub(nodes[0]?.label || 'MAIN DEPOT');
+    setVHub(nodes[0]?.label || 'VIZAG-AP CORE');
     setVCap('158');
     setVFuelType('Diesel');
     setVEff('6.5');

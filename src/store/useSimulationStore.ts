@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { VIZAG_AP_HUBS, VIZAG_DEPOT } from '@/data/defaultVizagShipments';
 import {
   normalizeDatasetCoordinates,
   worldToLatLng,
@@ -41,12 +42,12 @@ export type ActiveOverlay =
 export const DEMO_SCENARIOS: ScenarioPreset[] = [
   {
     id: 'deccan-monsoon',
-    name: 'Deccan Monsoon',
-    region: 'IN-WEST · 18.52°N 73.85°E',
-    nodeCount: 180,
-    assetCount: 14,
+    name: 'Visakhapatnam AP',
+    region: 'IN-AP · 17.70°N 83.30°E',
+    nodeCount: 36,
+    assetCount: 8,
     domainFocus: 'routing',
-    hamiltonianScale: '180×14 QUBO',
+    hamiltonianScale: '35×8 QUBO',
   },
   {
     id: 'rotterdam-ruhr',
@@ -272,15 +273,86 @@ const CHAOS_PREFIX: Record<ChaosTool, string> = {
   dock_strike: 'STRIKE',
 };
 
+const PROTECTED_STORAGE_KEYS = new Set([
+  'anneal_theme',
+  'anneal_tier1_primary',
+  'anneal_tier2_primary',
+  'anneal_or_key',
+]);
+
+function isOutsideAndhraPradesh(lat: number, lng: number): boolean {
+  return lat < 15.5 || lat > 19.2 || lng < 79.5 || lng > 84.8;
+}
+
+/**
+ * Discard any stale cached/localStorage shipment dataset (>100 rows or outside Andhra Pradesh)
+ * so the 35-shipment Visakhapatnam & AP demo loads cleanly on startup.
+ */
+function purgeStaleCachedDatasets(): void {
+  if (typeof window === 'undefined') return;
+  for (const storage of [window.localStorage, window.sessionStorage]) {
+    try {
+      const toRemove: string[] = [];
+      for (let i = 0; i < storage.length; i++) {
+        const key = storage.key(i);
+        if (!key || PROTECTED_STORAGE_KEYS.has(key)) continue;
+        const raw = storage.getItem(key);
+        if (!raw) continue;
+        try {
+          const parsed = JSON.parse(raw) as unknown;
+          const rows = Array.isArray(parsed)
+            ? parsed
+            : parsed && typeof parsed === 'object'
+              ? ((parsed as Record<string, unknown>).nodes ??
+                (parsed as Record<string, unknown>).rows ??
+                (parsed as Record<string, unknown>).shipments ??
+                (parsed as Record<string, unknown>).state)
+              : null;
+          if (Array.isArray(rows)) {
+            const hasOutOfAp = rows.some((r) => {
+              if (!r || typeof r !== 'object') return false;
+              const rec = r as Record<string, unknown>;
+              const lat = Number(rec.lat ?? rec.order_latitude);
+              const lng = Number(rec.lng ?? rec.order_longitude);
+              return (
+                Number.isFinite(lat) &&
+                Number.isFinite(lng) &&
+                isOutsideAndhraPradesh(lat, lng)
+              );
+            });
+            if (rows.length > 100 || hasOutOfAp) {
+              toRemove.push(key);
+            }
+          }
+        } catch {
+          // Ignore non-JSON keys
+        }
+      }
+      for (const k of toRemove) {
+        storage.removeItem(k);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+}
+
+purgeStaleCachedDatasets();
+
 let workerInitialized = false;
 let scaleDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-const urlHydration = parseStateFromUrl();
+const rawUrlHydration = parseStateFromUrl();
+const urlHydration =
+  rawUrlHydration &&
+  (!rawUrlHydration.nodeScale || rawUrlHydration.nodeScale <= 100)
+    ? rawUrlHydration
+    : null;
 const initialScenario =
   (urlHydration?.scenarioId &&
     DEMO_SCENARIOS.find((s) => s.id === urlHydration.scenarioId)) ||
   DEMO_SCENARIOS[0];
 
-function buildInitialFleet(count: number, homeHubLabel = 'MAIN DEPOT'): FleetVehicle[] {
+function buildInitialFleet(count: number, homeHubLabel = 'VIZAG-AP CORE'): FleetVehicle[] {
   const types = ['Box Truck 12T', 'Sprinter Van', 'Heavy Freight 18T'];
   return Array.from({ length: count }, (_, idx) => ({
     id: `TRUCK-${String(idx + 1).padStart(2, '0')}`,
@@ -343,6 +415,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   initEngine: () => {
     if (workerInitialized) return;
     workerInitialized = true;
+    purgeStaleCachedDatasets();
     annealWorkerClient.subscribe((snap) => {
       set((state) => {
         const nextRouting =
@@ -912,7 +985,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     const state = get();
     const base = generateScenarioGraph(
       state.scenario.id,
-      Math.max(50, rows.length),
+      Math.max(rows.length + 1, 10),
       state.params.assetCount,
       state.disruptions
     );
@@ -920,45 +993,47 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     const [defLat, defLng] = worldToLatLng(
       rawDepot.x,
       rawDepot.y,
-      state.scenario.id
+      state.scenario.id,
+      base.geoBounds
     );
 
-    let rMinLat = Infinity;
-    let rMaxLat = -Infinity;
-    let rMinLng = Infinity;
-    let rMaxLng = -Infinity;
     let sumLat = 0;
     let sumLng = 0;
+    let allInAp = rows.length > 0;
     for (const r of rows) {
-      if (r.lat < rMinLat) rMinLat = r.lat;
-      if (r.lat > rMaxLat) rMaxLat = r.lat;
-      if (r.lng < rMinLng) rMinLng = r.lng;
-      if (r.lng > rMaxLng) rMaxLng = r.lng;
       sumLat += r.lat;
       sumLng += r.lng;
+      if (isOutsideAndhraPradesh(r.lat, r.lng)) {
+        allInAp = false;
+      }
     }
-    const meanLat = rows.length > 0 ? sumLat / rows.length : defLat;
-    const meanLng = rows.length > 0 ? sumLng / rows.length : defLng;
+    const meanLat = rows.length > 0 ? sumLat / rows.length : VIZAG_DEPOT.lat;
+    const meanLng = rows.length > 0 ? sumLng / rows.length : VIZAG_DEPOT.lng;
 
-    // Include central depot dynamically; center depot on dataset centroid if dataset is outside active corridor
-    const depotInCorridor =
-      rows.length > 0 &&
-      defLat >= rMinLat - 1.2 &&
-      defLat <= rMaxLat + 1.2 &&
-      defLng >= rMinLng - 1.2 &&
-      defLng <= rMaxLng + 1.2;
+    const useVizagHubs = state.scenario.id === 'deccan-monsoon' && allInAp;
+    const depotLatLng = useVizagHubs
+      ? { lat: VIZAG_DEPOT.lat, lng: VIZAG_DEPOT.lng }
+      : {
+          lat: allInAp ? defLat : meanLat,
+          lng: allInAp ? defLng : meanLng,
+        };
 
-    const depotLatLng = depotInCorridor
-      ? { lat: defLat, lng: defLng }
-      : { lat: meanLat, lng: meanLng };
+    const hubGeoSeeds = useVizagHubs ? VIZAG_AP_HUBS : [];
 
-    const { coords, bounds } = normalizeDatasetCoordinates([
-      depotLatLng,
-      ...rows.map((r) => ({ lat: r.lat, lng: r.lng })),
-    ]);
+    const pointsToNormalize = useVizagHubs
+      ? [
+          depotLatLng,
+          ...VIZAG_AP_HUBS.map((h) => ({ lat: h.lat, lng: h.lng })),
+          ...rows.map((r) => ({ lat: r.lat, lng: r.lng })),
+        ]
+      : [depotLatLng, ...rows.map((r) => ({ lat: r.lat, lng: r.lng }))];
+
+    const { coords, bounds } = normalizeDatasetCoordinates(pointsToNormalize);
+    const shipOffset = useVizagHubs ? 1 + VIZAG_AP_HUBS.length : 1;
 
     const depot: ScenarioNode = {
       ...rawDepot,
+      label: useVizagHubs ? VIZAG_DEPOT.label : rawDepot.label,
       x: coords[0]?.[0] ?? 0.5,
       y: coords[0]?.[1] ?? 0.5,
     };
@@ -966,7 +1041,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     const uploadedNodes: ScenarioNode[] = [
       depot,
       ...rows.map((r, idx) => {
-        const [wx, wy] = coords[idx + 1] ?? [0.5, 0.5];
+        const [wx, wy] = coords[shipOffset + idx] ?? [0.5, 0.5];
         return {
           id: idx + 1,
           x: wx,
@@ -982,13 +1057,24 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       }),
     ];
 
-    const scaledHubs = base.candidateHubs.map((h) => ({
-      ...h,
-      x: 0.12 + ((h.x - 0.05) / 0.9) * 0.76,
-      y: 0.12 + ((h.y - 0.05) / 0.9) * 0.76,
-    }));
+    const scaledHubs = useVizagHubs
+      ? base.candidateHubs.map((h, hIdx) => {
+          const seed = hubGeoSeeds[hIdx];
+          const c = coords[1 + hIdx];
+          return {
+            ...h,
+            label: seed ? seed.label : h.label,
+            x: c ? c[0] : 0.12 + ((h.x - 0.05) / 0.9) * 0.76,
+            y: c ? c[1] : 0.12 + ((h.y - 0.05) / 0.9) * 0.76,
+          };
+        })
+      : base.candidateHubs.map((h) => ({
+          ...h,
+          x: 0.12 + ((h.x - 0.05) / 0.9) * 0.76,
+          y: 0.12 + ((h.y - 0.05) / 0.9) * 0.76,
+        }));
 
-    const nextScale = Math.max(1, uploadedNodes.length - 1);
+    const nextScale = uploadedNodes.length;
     const nextGraph: ScenarioGraph = {
       ...base,
       nodeScale: nextScale,

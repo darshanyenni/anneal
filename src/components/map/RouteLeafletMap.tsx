@@ -175,7 +175,13 @@ function SingleRouteMapPane({
         if (map && gb) {
           const sw = worldToLatLng(0.12, 0.88, sid, gb);
           const ne = worldToLatLng(0.88, 0.12, sid, gb);
-          map.fitBounds([sw, ne], { padding: [24, 24], animate: false });
+          const inAndhraPradesh =
+            sw[0] >= 15.5 && ne[0] <= 19.2 && sw[1] >= 79.5 && ne[1] <= 84.8;
+          if (inAndhraPradesh) {
+            map.setView([17.7041, 83.2976], 8, { animate: false });
+          } else {
+            map.fitBounds([sw, ne], { padding: [24, 24], animate: false });
+          }
         }
       }
 

@@ -269,32 +269,32 @@ export function drawScenarioBackdrop(
   ctx.lineWidth = 1;
 
   if (scenarioId === 'deccan-monsoon') {
+    // Bay of Bengal shoreline along the South-East coast + AP coastal arterial corridor
     ctx.beginPath();
-    ctx.moveTo(x(0), y(0));
-    ctx.lineTo(x(0.14), y(0));
-    ctx.bezierCurveTo(x(0.11), y(0.32), x(0.18), y(0.64), x(0.26), y(1));
-    ctx.lineTo(x(0), y(1));
+    ctx.moveTo(x(1), y(0.16));
+    ctx.bezierCurveTo(x(0.84), y(0.38), x(0.68), y(0.66), x(0.46), y(1));
+    ctx.lineTo(x(1), y(1));
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
     ctx.setLineDash([4, 4]);
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < 2; k++) {
       const off = 0.04 * (k + 1);
       ctx.beginPath();
-      ctx.moveTo(x(0.18 + off), y(0.08));
-      ctx.quadraticCurveTo(x(0.24 + off), y(0.48), x(0.34 + off), y(0.92));
+      ctx.moveTo(x(0.86 - off), y(0.14));
+      ctx.quadraticCurveTo(x(0.64 - off), y(0.48), x(0.36 - off), y(0.92));
       ctx.stroke();
     }
     ctx.setLineDash([]);
     ctx.strokeStyle = theme.mapArterial;
     ctx.beginPath();
-    ctx.moveTo(x(0.18), y(0.32));
-    ctx.lineTo(x(0.32), y(0.42));
-    ctx.lineTo(x(0.62), y(0.48));
-    ctx.lineTo(x(0.8), y(0.68));
-    ctx.moveTo(x(0.32), y(0.42));
-    ctx.lineTo(x(0.54), y(0.78));
+    ctx.moveTo(x(0.87), y(0.14));
+    ctx.lineTo(x(0.73), y(0.38));
+    ctx.lineTo(x(0.49), y(0.69));
+    ctx.lineTo(x(0.13), y(0.88));
+    ctx.moveTo(x(0.73), y(0.38));
+    ctx.lineTo(x(0.44), y(0.24));
     ctx.stroke();
   } else if (scenarioId === 'rotterdam-ruhr') {
     ctx.beginPath();

@@ -1,7 +1,14 @@
+import {
+  DEFAULT_KAGGLE_VIZAG_SHIPMENTS,
+  VIZAG_AP_HUBS,
+  VIZAG_DEPOT,
+} from '@/data/defaultVizagShipments';
+import { normalizeDatasetCoordinates } from '@/engine/geoProjection';
 import type {
   CandidateHub,
   DisruptionEvent,
   DockResource,
+  GeoBounds,
   ScenarioGraph,
   ScenarioNode,
   ShipmentTask,
@@ -99,18 +106,166 @@ function getTopologyClusters(scenarioId: string): {
     case 'deccan-monsoon':
     default:
       return {
-        depot: { x: 0.46, y: 0.48, label: 'PUNE-HYD CORE' },
+        depot: { x: 0.5, y: 0.5, label: VIZAG_DEPOT.label },
         clusters: [
-          { x: 0.18, y: 0.32, spreadX: 0.05, spreadY: 0.08, weight: 0.24, name: 'BOM' },
-          { x: 0.32, y: 0.42, spreadX: 0.05, spreadY: 0.06, weight: 0.2, name: 'PNQ' },
-          { x: 0.62, y: 0.48, spreadX: 0.08, spreadY: 0.08, weight: 0.26, name: 'HYD' },
-          { x: 0.54, y: 0.78, spreadX: 0.07, spreadY: 0.07, weight: 0.2, name: 'BLR' },
-          { x: 0.8, y: 0.68, spreadX: 0.06, spreadY: 0.07, weight: 0.1, name: 'MAA' },
+          { x: 0.78, y: 0.22, spreadX: 0.08, spreadY: 0.08, weight: 0.25, name: 'VZM-SKLM' },
+          { x: 0.45, y: 0.24, spreadX: 0.12, spreadY: 0.08, weight: 0.2, name: 'ARAKU-NW' },
+          { x: 0.24, y: 0.72, spreadX: 0.1, spreadY: 0.1, weight: 0.28, name: 'VJA-RJY' },
+          { x: 0.68, y: 0.56, spreadX: 0.08, spreadY: 0.08, weight: 0.27, name: 'VSP-KKD' },
         ],
         tightWindows: false,
         highPriorityBias: false,
       };
   }
+}
+
+function buildVizagDefaultGraph(
+  scenarioId: string,
+  nodeScale: number,
+  resourceCount: number,
+  disruptions: DisruptionEvent[]
+): ScenarioGraph {
+  const seed = SCENARIO_SEEDS[scenarioId] ?? 104729;
+  const rng = mulberry32(seed + nodeScale * 31 + resourceCount * 17);
+  const targetShipments = Math.max(1, nodeScale - 1);
+
+  // Build customer points starting with the 35 built-in Kaggle Visakhapatnam/AP shipments
+  const shipmentSeeds = [];
+  for (let i = 0; i < targetShipments; i++) {
+    if (i < DEFAULT_KAGGLE_VIZAG_SHIPMENTS.length) {
+      shipmentSeeds.push(DEFAULT_KAGGLE_VIZAG_SHIPMENTS[i]);
+    } else {
+      const hubAnchor = VIZAG_AP_HUBS[i % VIZAG_AP_HUBS.length];
+      const [gx, gy] = gaussianPair(rng);
+      const lat = Math.max(16.5, Math.min(18.35, hubAnchor.lat + gy * 0.18));
+      const lng = Math.max(80.6, Math.min(83.95, hubAnchor.lng + gx * 0.22));
+      const wStart = Math.floor(rng() * 14);
+      const wEnd = Math.min(24, wStart + 4 + Math.floor(rng() * 6));
+      shipmentSeeds.push({
+        id: `KG-${String(i + 1).padStart(3, '0')}`,
+        name: `AP-STOP-${String(i + 1).padStart(3, '0')}`,
+        lat,
+        lng,
+        demand: 6 + Math.floor(rng() * 24),
+        priority: (rng() > 0.72 ? 3 : rng() > 0.35 ? 2 : 1) as 1 | 2 | 3,
+        windowStart: wStart,
+        windowEnd: wEnd,
+        fuelCostInrPerKm: 22.5,
+      });
+    }
+  }
+
+  // Build regional hubs starting with the 11 named Visakhapatnam & Andhra Pradesh hubs
+  const hubCount = Math.min(48, Math.max(VIZAG_AP_HUBS.length, Math.round(resourceCount * 1.8)));
+  const hubSeeds: Array<{ label: string; lat: number; lng: number }> = [];
+  for (let h = 0; h < hubCount; h++) {
+    if (h < VIZAG_AP_HUBS.length) {
+      hubSeeds.push(VIZAG_AP_HUBS[h]);
+    } else {
+      const anchor = VIZAG_AP_HUBS[h % VIZAG_AP_HUBS.length];
+      const [gx, gy] = gaussianPair(rng);
+      hubSeeds.push({
+        label: `AP-HUB-${String(h + 1).padStart(2, '0')}`,
+        lat: Math.max(16.5, Math.min(18.35, anchor.lat + gy * 0.16)),
+        lng: Math.max(80.6, Math.min(83.95, anchor.lng + gx * 0.2)),
+      });
+    }
+  }
+
+  // Dynamically compute minLat..maxLng across depot + all hubs + all shipments -> [0.12, 0.88]
+  const allGeoPoints = [
+    { lat: VIZAG_DEPOT.lat, lng: VIZAG_DEPOT.lng },
+    ...hubSeeds.map((h) => ({ lat: h.lat, lng: h.lng })),
+    ...shipmentSeeds.map((s) => ({ lat: s.lat, lng: s.lng })),
+  ];
+  const { coords, bounds } = normalizeDatasetCoordinates(allGeoPoints);
+
+  const nodes: ScenarioNode[] = [
+    {
+      id: 0,
+      x: coords[0][0],
+      y: coords[0][1],
+      demand: 0,
+      priority: 3,
+      clusterId: -1,
+      windowStart: 0,
+      windowEnd: 24,
+      serviceTime: 0,
+      isDepot: true,
+      label: VIZAG_DEPOT.label,
+    },
+  ];
+
+  const shipOffset = 1 + hubSeeds.length;
+  let totalDemand = 0;
+  for (let i = 0; i < shipmentSeeds.length; i++) {
+    const s = shipmentSeeds[i];
+    const [wx, wy] = coords[shipOffset + i];
+    totalDemand += s.demand;
+    nodes.push({
+      id: i + 1,
+      x: wx,
+      y: wy,
+      demand: s.demand,
+      priority: s.priority,
+      clusterId: i % 4,
+      windowStart: s.windowStart,
+      windowEnd: s.windowEnd,
+      serviceTime: 0.5,
+      label: s.name,
+    });
+  }
+
+  const avgHubCap = Math.max(55, Math.ceil((totalDemand / Math.max(2, resourceCount)) * 1.28));
+  const candidateHubs: CandidateHub[] = hubSeeds.map((h, hIdx) => {
+    const [hx, hy] = coords[1 + hIdx];
+    return {
+      id: hIdx,
+      x: hx,
+      y: hy,
+      capacity: Math.round(avgHubCap * (0.9 + rng() * 0.3)),
+      fixedCost: Math.round(60 + rng() * 80),
+      label: h.label,
+    };
+  });
+
+  const dockCount = Math.max(3, Math.min(16, Math.round(resourceCount * 0.6)));
+  const docks: DockResource[] = Array.from({ length: dockCount }, (_, idx) => ({
+    id: idx,
+    label: `DOCK-${String(idx + 1).padStart(2, '0')}`,
+    capacityWeight: 1,
+  }));
+
+  const shipmentCount = Math.min(96, Math.max(24, Math.round(nodes.length * 0.7)));
+  const shipments: ShipmentTask[] = Array.from({ length: shipmentCount }, (_, s) => {
+    const duration = 1 + Math.floor(rng() * 3);
+    const earliestStart = Math.floor(rng() * 10);
+    const slack = 2 + Math.floor(rng() * 6);
+    return {
+      id: s,
+      originHub: s % Math.max(1, hubSeeds.length),
+      duration,
+      earliestStart,
+      dueTime: Math.min(23, earliestStart + duration + slack),
+      priority: rng() > 0.7 ? 3 : rng() > 0.35 ? 2 : 1,
+      conflictGroup: Math.floor(rng() * Math.max(3, Math.floor(dockCount * 0.8))),
+      label: `WV-${String(s + 1).padStart(3, '0')}`,
+    };
+  });
+
+  const geoBounds: GeoBounds = bounds;
+  return {
+    scenarioId,
+    seed,
+    nodeScale: nodes.length,
+    resourceCount,
+    nodes,
+    candidateHubs,
+    shipments,
+    docks,
+    disruptions,
+    geoBounds,
+  };
 }
 
 export function generateScenarioGraph(
@@ -119,6 +274,9 @@ export function generateScenarioGraph(
   resourceCount: number,
   disruptions: DisruptionEvent[] = []
 ): ScenarioGraph {
+  if (scenarioId === 'deccan-monsoon') {
+    return buildVizagDefaultGraph(scenarioId, nodeScale, resourceCount, disruptions);
+  }
   const seed = SCENARIO_SEEDS[scenarioId] ?? 104729;
   const rng = mulberry32(seed + nodeScale * 31 + resourceCount * 17);
   const topo = getTopologyClusters(scenarioId);

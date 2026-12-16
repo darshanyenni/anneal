@@ -224,9 +224,9 @@ export function FixedControlBar() {
               </div>
               <Slider
                 value={[params.nodeScale]}
-                min={50}
+                min={20}
                 max={500}
-                step={10}
+                step={5}
                 onValueChange={(v) =>
                   updateParams({ nodeScale: Array.isArray(v) ? v[0] : v })
                 }
