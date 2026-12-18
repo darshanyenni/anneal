@@ -1,4 +1,5 @@
 import L from 'leaflet';
+import type { TruckLiveStatus } from '@/types/simulation';
 
 export function createWarehouseIcon(label: string): L.DivIcon {
   const html = `
@@ -27,9 +28,18 @@ export function createWarehouseIcon(label: string): L.DivIcon {
 export function createTruckIcon(
   truckNumber: number,
   selected: boolean,
-  overloaded: boolean
+  overloaded: boolean,
+  liveStatus?: TruckLiveStatus
 ): L.DivIcon {
-  const bg = overloaded ? '#EF4444' : '#10B981';
+  const bg = overloaded
+    ? '#EF4444'
+    : liveStatus === 'Delayed'
+      ? '#F59E0B'
+      : liveStatus === 'Loading'
+        ? '#2563EB'
+        : liveStatus === 'At Depot'
+          ? '#475569'
+          : '#10B981';
   const ring = selected ? '0 0 0 3px #3B82F6, 0 2px 8px rgba(0,0,0,0.45)' : '0 2px 6px rgba(0,0,0,0.35)';
   const html = `
     <div style="display:flex;align-items:center;gap:3px;transform:translate(-50%,-50%);padding:2px 6px 2px 4px;border-radius:6px;background:${bg};border:1.5px solid #FFFFFF;box-shadow:${ring};color:#FFFFFF;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;white-space:nowrap;">

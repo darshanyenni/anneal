@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { BlueprintStage } from '@/components/canvas/BlueprintStage';
+import { ComparisonModeSwitcher } from '@/components/custom/ComparisonModeSwitcher';
 import { DisruptionIcon, DockDoorIcon } from '@/components/icons/LogisticsIcons';
 import { annealWorkerClient } from '@/engine/workerClient';
 import { useSimulationStore } from '@/store/useSimulationStore';
@@ -8,7 +9,7 @@ import type { WorkerSnapshot } from '@/types/simulation';
 import { cn } from '@/lib/utils';
 
 export function WaveScheduleWorkspace() {
-  const { showBifurcationStrip, setShowBifurcationStrip, phaseCurtain } =
+  const { showBifurcationStrip, setShowBifurcationStrip, comparisonMode } =
     useSimulationStore();
 
   const [snapshot, setSnapshot] = useState<WorkerSnapshot | null>(() =>
@@ -19,17 +20,16 @@ export function WaveScheduleWorkspace() {
     return annealWorkerClient.subscribe((s) => setSnapshot(s));
   }, []);
 
-  const isClassical = phaseCurtain >= 75;
-  const sol =
-    snapshot &&
-    snapshot.quantumSolution.kind === 'scheduling' &&
-    snapshot.classicalSolution.kind === 'scheduling'
-      ? isClassical
-        ? snapshot.classicalSolution
-        : snapshot.quantumSolution
-      : null;
+  const isClassical = comparisonMode === 'classical';
+  const qSchedSol =
+    snapshot?.quantumSolution.kind === 'scheduling' ? snapshot.quantumSolution : null;
+  const cSchedSol =
+    snapshot?.classicalSolution.kind === 'scheduling' ? snapshot.classicalSolution : null;
+  const sol = isClassical ? cSchedSol : qSchedSol;
 
   const conflicts = sol?.dockConflicts ?? 0;
+  const conflictDelta =
+    cSchedSol && qSchedSol ? Math.max(0, cSchedSol.dockConflicts - qSchedSol.dockConflicts) : 0;
 
   return (
     <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden bg-[var(--bg-canvas)]">
@@ -74,18 +74,28 @@ export function WaveScheduleWorkspace() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowBifurcationStrip(!showBifurcationStrip)}
-          className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2.5 py-1 font-mono text-[11px] font-medium text-[var(--ink-primary)] hover:border-[var(--accent-bifurcation)] cursor-pointer"
-        >
-          <span>Phase Space</span>
-          {showBifurcationStrip ? (
-            <ChevronDown className="h-3.5 w-3.5 text-[var(--ink-secondary)]" />
-          ) : (
-            <ChevronUp className="h-3.5 w-3.5 text-[var(--ink-secondary)]" />
+        <div className="flex flex-wrap items-center gap-2">
+          <ComparisonModeSwitcher />
+
+          {comparisonMode === 'quantum' && conflictDelta > 0 && (
+            <span className="rounded bg-[#10B981]/15 px-2 py-0.5 font-tabular text-[10px] font-semibold text-[#10B981]">
+              −{conflictDelta} Conflicts Resolved
+            </span>
           )}
-        </button>
+
+          <button
+            type="button"
+            onClick={() => setShowBifurcationStrip(!showBifurcationStrip)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2.5 py-1 font-mono text-[11px] font-medium text-[var(--ink-primary)] hover:border-[var(--accent-bifurcation)] cursor-pointer"
+          >
+            <span>Phase Space</span>
+            {showBifurcationStrip ? (
+              <ChevronDown className="h-3.5 w-3.5 text-[var(--ink-secondary)]" />
+            ) : (
+              <ChevronUp className="h-3.5 w-3.5 text-[var(--ink-secondary)]" />
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Main Unobstructed Dock Gantt & Collapsible Bifurcation Canvas */}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Power, PowerOff, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import { BlueprintStage } from '@/components/canvas/BlueprintStage';
+import { ComparisonModeSwitcher } from '@/components/custom/ComparisonModeSwitcher';
 import { DisruptionIcon, WarehouseIcon } from '@/components/icons/LogisticsIcons';
 import { isHubDisabled, nodeDemandWithChaos } from '@/engine/scenarios';
 import { annealWorkerClient } from '@/engine/workerClient';
@@ -16,7 +17,7 @@ export function HubLatticeWorkspace() {
     setHubZoom,
     resetHubView,
     toggleHubOutage,
-    phaseCurtain,
+    comparisonMode,
   } = useSimulationStore();
 
   const [snapshot, setSnapshot] = useState<WorkerSnapshot | null>(() =>
@@ -30,15 +31,16 @@ export function HubLatticeWorkspace() {
   const graph = snapshot?.graph;
   const hubs = graph?.candidateHubs ?? [];
   const nodes = graph?.nodes ?? [];
-  const isClassical = phaseCurtain >= 75;
-  const sol =
-    snapshot &&
-    snapshot.quantumSolution.kind === 'warehouse' &&
-    snapshot.classicalSolution.kind === 'warehouse'
-      ? isClassical
-        ? snapshot.classicalSolution
-        : snapshot.quantumSolution
-      : null;
+  const isClassical = comparisonMode === 'classical';
+  const qHubSol =
+    snapshot?.quantumSolution.kind === 'warehouse' ? snapshot.quantumSolution : null;
+  const cHubSol =
+    snapshot?.classicalSolution.kind === 'warehouse' ? snapshot.classicalSolution : null;
+  const sol = isClassical ? cHubSol : qHubSol;
+  const peakReductionPct =
+    cHubSol && qHubSol && cHubSol.maxHubLoadPct > 0
+      ? Math.max(0, cHubSol.maxHubLoadPct - qHubSol.maxHubLoadPct)
+      : 0;
 
   const totalDemand = nodes
     .slice(1)
@@ -97,8 +99,16 @@ export function HubLatticeWorkspace() {
           </div>
         </div>
 
-        {/* Strict Feasibility / Outage Recovery Status */}
-        <div className="flex items-center gap-2">
+        {/* Strict Feasibility / Outage Recovery Status + Comparison Switcher */}
+        <div className="flex flex-wrap items-center gap-2">
+          <ComparisonModeSwitcher />
+
+          {comparisonMode === 'quantum' && peakReductionPct > 0.2 && (
+            <span className="rounded bg-[#10B981]/15 px-2 py-0.5 font-tabular text-[10px] font-semibold text-[#10B981]">
+              −{peakReductionPct.toFixed(1)}% Peak Load
+            </span>
+          )}
+
           {isInfeasible && (
             <div
               role="alert"

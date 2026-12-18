@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Eye, EyeOff, Fuel, Globe, Network, X } from 'lucide-react';
 import { BlueprintStage } from '@/components/canvas/BlueprintStage';
+import { ComparisonModeSwitcher } from '@/components/custom/ComparisonModeSwitcher';
 import { RouteLeafletMap } from '@/components/map/RouteLeafletMap';
 import { TruckIcon } from '@/components/icons/LogisticsIcons';
 import { annealWorkerClient } from '@/engine/workerClient';
@@ -26,7 +27,7 @@ export function RouteOptimizationWorkspace() {
     setFuelEfficiencyKmPerL,
     avgSpeedKmh,
     stopDwellMin,
-    phaseCurtain,
+    comparisonMode,
   } = useSimulationStore();
 
   const [snapshot, setSnapshot] = useState<WorkerSnapshot | null>(() =>
@@ -50,7 +51,7 @@ export function RouteOptimizationWorkspace() {
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [fuelEditOpen]);
 
-  const isClassicalFocused = phaseCurtain >= 75;
+  const isClassicalFocused = comparisonMode === 'classical';
   const qSol =
     snapshot?.quantumSolution.kind === 'routing' ? snapshot.quantumSolution : null;
   const cSol =
@@ -66,6 +67,13 @@ export function RouteOptimizationWorkspace() {
   const totalCapacity = routes.length * capPerTruck;
   const violations = activeSol?.capacityViolations ?? 0;
   const totalDistKm = activeSol?.totalDistanceKm ?? 0;
+  const cFuelCost =
+    ((cSol?.totalDistanceKm ?? totalDistKm) / Math.max(0.5, fuelEfficiencyKmPerL)) *
+    fuelPricePerL;
+  const qFuelCost =
+    ((qSol?.totalDistanceKm ?? totalDistKm) / Math.max(0.5, fuelEfficiencyKmPerL)) *
+    fuelPricePerL;
+  const fuelSavingsInr = Math.max(0, cFuelCost - qFuelCost);
 
   // Transparently derived operational estimates
   const estDeliveryHours =
@@ -77,38 +85,42 @@ export function RouteOptimizationWorkspace() {
     <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden bg-[var(--bg-canvas)]">
       {/* Operational Metrics & View Mode Strip (outside canvas, zero overlap) */}
       <div className="shrink-0 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 flex flex-wrap items-center justify-between gap-2 relative">
-        {/* View Mode Toggle: Network Field vs Geographical Map */}
-        <div
-          role="group"
-          aria-label="Route View Mode"
-          className="inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-recessed)] p-0.5 shrink-0"
-        >
-          <button
-            type="button"
-            onClick={() => setRouteViewMode('network')}
-            className={cn(
-              'inline-flex items-center gap-1.5 px-2.5 py-1 rounded font-mono text-[11px] font-medium transition-colors cursor-pointer',
-              routeViewMode === 'network'
-                ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-hairline)] shadow-xs'
-                : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] border border-transparent'
-            )}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* View Mode Toggle: Network Field vs Geographical Map */}
+          <div
+            role="group"
+            aria-label="Route View Mode"
+            className="inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-recessed)] p-0.5 shrink-0"
           >
-            <Network className="h-3.5 w-3.5 text-[var(--accent-quantum)]" />
-            <span>Network Field</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setRouteViewMode('map')}
-            className={cn(
-              'inline-flex items-center gap-1.5 px-2.5 py-1 rounded font-mono text-[11px] font-medium transition-colors cursor-pointer',
-              routeViewMode === 'map'
-                ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-hairline)] shadow-xs'
-                : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] border border-transparent'
-            )}
-          >
-            <Globe className="h-3.5 w-3.5 text-[var(--accent-warehouse)]" />
-            <span>Geographical Map</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setRouteViewMode('network')}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-2.5 py-1 rounded font-mono text-[11px] font-medium transition-colors cursor-pointer',
+                routeViewMode === 'network'
+                  ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-hairline)] shadow-xs'
+                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] border border-transparent'
+              )}
+            >
+              <Network className="h-3.5 w-3.5 text-[var(--accent-quantum)]" />
+              <span>Network Field</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRouteViewMode('map')}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-2.5 py-1 rounded font-mono text-[11px] font-medium transition-colors cursor-pointer',
+                routeViewMode === 'map'
+                  ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-hairline)] shadow-xs'
+                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] border border-transparent'
+              )}
+            >
+              <Globe className="h-3.5 w-3.5 text-[var(--accent-warehouse)]" />
+              <span>Geographical Map</span>
+            </button>
+          </div>
+
+          <ComparisonModeSwitcher />
         </div>
 
         {/* Real Operational Metrics (Capacity, Distance, Est. Time, Est. Fuel) */}
@@ -164,6 +176,11 @@ export function RouteOptimizationWorkspace() {
               <span className="font-medium text-[var(--ink-primary)]">
                 {formatINR(estFuelCost)}
               </span>
+              {comparisonMode === 'quantum' && fuelSavingsInr > 0 && (
+                <span className="rounded bg-[#10B981]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#10B981]">
+                  −{formatINR(fuelSavingsInr)}
+                </span>
+              )}
             </button>
 
             {fuelEditOpen && (

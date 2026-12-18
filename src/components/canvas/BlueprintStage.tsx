@@ -15,6 +15,7 @@ import {
 import { renderSchedulingResonance } from '@/components/canvas/renderers/renderSchedulingResonance';
 import { renderWarehouseLattice } from '@/components/canvas/renderers/renderWarehouseLattice';
 import { isHubDisabled } from '@/engine/scenarios';
+import { worldToLatLng } from '@/engine/geoProjection';
 import { annealWorkerClient } from '@/engine/workerClient';
 import { useThemeStore } from '@/hooks/useTheme';
 import { useSimulationStore } from '@/store/useSimulationStore';
@@ -294,6 +295,7 @@ export function BlueprintStage() {
   const {
     domain,
     hubZoom,
+    comparisonMode,
     phaseCurtain,
     setPhaseCurtain,
     armedChaosTool,
@@ -340,7 +342,12 @@ export function BlueprintStage() {
           const store = useSimulationStore.getState();
 
           const currentCurtain = store.phaseCurtain;
-          const curtainPx = (currentCurtain / 100) * width;
+          const curtainPx =
+            store.comparisonMode === 'classical'
+              ? width
+              : store.comparisonMode === 'quantum'
+                ? 0
+                : (currentCurtain / 100) * width;
           const snap = annealWorkerClient.getLatestSnapshot();
           const mapper =
             snap?.domain === 'warehouse'
@@ -371,6 +378,8 @@ export function BlueprintStage() {
               selectedTruckId: store.selectedTruckId,
               hiddenTruckIds: store.hiddenTruckIds,
               simStatus: store.status,
+              truckLocations: store.truckLocations,
+              simulateLiveMovement: store.simulateLiveMovement,
             };
 
             const hubOpts = { selectedHubId: store.selectedHubId };
@@ -619,7 +628,12 @@ export function BlueprintStage() {
         st.hubPan.x,
         st.hubPan.y
       );
-      const isClassicalSide = px < (phaseCurtain / 100) * rect.width;
+      const isClassicalSide =
+        st.comparisonMode === 'classical'
+          ? true
+          : st.comparisonMode === 'quantum'
+            ? false
+            : px < (phaseCurtain / 100) * rect.width;
       const sol = isClassicalSide ? snap.classicalSolution : snap.quantumSolution;
       const sideLabel = isClassicalSide ? 'Classical Heuristic' : 'Quantum-Inspired SQA';
       const cap = sol.vehicleCapacity ?? 120;
@@ -631,7 +645,9 @@ export function BlueprintStage() {
         sol,
         mapper,
         snap.status,
-        performance.now()
+        performance.now(),
+        st.truckLocations,
+        st.simulateLiveMovement
       );
       for (const tp of trucks) {
         if (Math.hypot(px - tp.px, py - tp.py) < 16) {
@@ -648,23 +664,37 @@ export function BlueprintStage() {
           dist += Math.hypot(prev.x - nodes[0].x, prev.y - nodes[0].y) * 140;
           const estHours =
             dist / Math.max(1, avgSpeedKmh) + (route.length * stopDwellMin) / 60;
-          const remaining = cap - load;
+          const truckKey = `T${tp.truckIdx + 1}`;
+          const liveEntry = st.truckLocations[truckKey];
+          const [fallbackLat, fallbackLng] = worldToLatLng(
+            mapper.toWorldX(tp.px),
+            mapper.toWorldY(tp.py),
+            snap.scenarioId,
+            snap.graph.geoBounds
+          );
+          const liveLat = liveEntry?.lat ?? fallbackLat;
+          const liveLng = liveEntry?.lng ?? fallbackLng;
+          const liveLabel = liveEntry?.locationLabel ?? (snap.status === 'idle' ? 'VIZAG-AP CORE' : 'Active Corridor');
+          const liveStatus = liveEntry?.status ?? (snap.status === 'idle' ? 'At Depot' : 'En Route');
+          const nextStopId = route[0];
+          const nextStopNode = nextStopId !== undefined ? nodes[nextStopId] : undefined;
+          const etaMins = Math.max(4, Math.round((estHours * 60) / Math.max(1, route.length || 1)));
           setSelectedTruckId(tp.truckIdx);
           setSelectedEntity({
-            title: `TRUCK-${String(tp.truckIdx + 1).padStart(2, '0')}`,
-            subtitle: `${sideLabel} · ${snap.status === 'idle' ? 'At Depot' : 'Simulated Movement'}`,
+            title: `${truckKey} · TRUCK-${String(tp.truckIdx + 1).padStart(2, '0')}`,
+            subtitle: `${liveStatus} · ${st.simulateLiveMovement ? 'Simulated Telemetry' : sideLabel}`,
             rows: [
-              { label: 'Capacity / Load', value: `${cap}u / ${load}u`, warn: load > cap },
-              { label: 'Remaining Cap', value: `${remaining}u`, warn: remaining < 0 },
-              { label: 'Route Distance', value: `${dist.toFixed(1)} km` },
-              { label: 'Est. Delivery Time', value: `${estHours.toFixed(1)} hrs` },
+              { label: 'Location', value: liveLabel },
+              { label: 'Coordinates', value: `${liveLat.toFixed(4)}, ${liveLng.toFixed(4)}` },
+              { label: 'Status', value: liveStatus, warn: liveStatus === 'Delayed' },
+              { label: 'Load / Capacity', value: `${load}u / ${cap}u`, warn: load > cap },
               {
-                label: `Stops (${route.length})`,
-                value:
-                  route
-                    .slice(0, 5)
-                    .map((id) => `#${id}`)
-                    .join(' → ') + (route.length > 5 ? '…' : ''),
+                label: 'Next Stop',
+                value: nextStopNode ? `${nextStopNode.label} (${route.length} stops)` : 'Depot Standby',
+              },
+              {
+                label: 'Est. ETA',
+                value: route.length > 0 ? `~${etaMins} min (${dist.toFixed(1)} km)` : 'At Depot',
               },
             ],
           });
@@ -743,7 +773,12 @@ export function BlueprintStage() {
         st.hubPan.x,
         st.hubPan.y
       );
-      const isClassicalSide = px < (phaseCurtain / 100) * rect.width;
+      const isClassicalSide =
+        st.comparisonMode === 'classical'
+          ? true
+          : st.comparisonMode === 'quantum'
+            ? false
+            : px < (phaseCurtain / 100) * rect.width;
       const sol = isClassicalSide ? snap.classicalSolution : snap.quantumSolution;
       const sideLabel = isClassicalSide ? 'Classical Heuristic' : 'Quantum-Inspired SQA';
 
@@ -825,7 +860,12 @@ export function BlueprintStage() {
       const maxSlot = 24;
 
       if (px >= padL && px <= padR && py >= padT && py <= padT + ganttH) {
-        const isClassicalSide = px < (phaseCurtain / 100) * rect.width;
+        const isClassicalSide =
+          st.comparisonMode === 'classical'
+            ? true
+            : st.comparisonMode === 'quantum'
+              ? false
+              : px < (phaseCurtain / 100) * rect.width;
         const activeSol = isClassicalSide ? snap.classicalSolution : snap.quantumSolution;
         for (const b of activeSol.blocks) {
           const x1 = padL + (b.startSlot / maxSlot) * ganttW;
@@ -955,53 +995,69 @@ export function BlueprintStage() {
         </div>
       )}
 
-      {/* Butter-Smooth Touch & Pointer Phase Curtain Handle (48px hit target, touch-action: none) */}
-      <div
-        role="slider"
-        aria-label="Phase Curtain Comparison Slider"
-        aria-valuemin={5}
-        aria-valuemax={95}
-        aria-valuenow={Math.round(phaseCurtain)}
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowLeft') setPhaseCurtain(phaseCurtain - 2);
-          if (e.key === 'ArrowRight') setPhaseCurtain(phaseCurtain + 2);
-        }}
-        onPointerDown={(e) => {
-          e.stopPropagation();
-          draggingRef.current = true;
-          setIsDraggingCurtain(true);
-          e.currentTarget.setPointerCapture(e.pointerId);
-        }}
-        onPointerMove={(e) => {
-          if (!draggingRef.current) return;
-          e.stopPropagation();
-          updateCurtainFromClientX(e.clientX);
-        }}
-        onPointerUp={(e) => {
-          draggingRef.current = false;
-          setIsDraggingCurtain(false);
-          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-            e.currentTarget.releasePointerCapture(e.pointerId);
-          }
-        }}
-        onPointerCancel={() => {
-          draggingRef.current = false;
-          setIsDraggingCurtain(false);
-        }}
-        style={{ left: `${phaseCurtain}%`, touchAction: 'none' }}
-        className="absolute top-0 bottom-0 z-25 -translate-x-1/2 flex items-center justify-center w-12 cursor-ew-resize group focus:outline-none touch-none select-none"
-      >
-        <div className="h-full w-[1.5px] bg-[var(--ink-primary)]/70 group-hover:bg-[var(--accent-quantum)] transition-colors" />
-        <div
-          className={cn(
-            'absolute flex h-10 w-6 items-center justify-center rounded-full border border-[var(--ink-primary)]/80 bg-[var(--bg-surface)]/95 shadow-md backdrop-blur-sm transition-transform duration-150 group-hover:border-[var(--accent-quantum)]',
-            isDraggingCurtain && 'scale-[1.08] border-[var(--accent-quantum)]'
-          )}
-        >
-          <GripVertical className="h-3.5 w-3.5 text-[var(--ink-primary)]" />
-        </div>
-      </div>
+      {/* Split Mode Corner Badges + Butter-Smooth Phase Curtain Handle */}
+      {comparisonMode === 'split' && (
+        <>
+          <div className="pointer-events-none absolute top-3 left-3 z-20 inline-flex items-center gap-1.5 rounded border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 backdrop-blur-sm">
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+            <span className="font-mono text-[10px] font-bold tracking-[0.06em] text-amber-300">
+              CLASSICAL
+            </span>
+          </div>
+          <div className="pointer-events-none absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 rounded border border-teal-400/40 bg-teal-500/15 px-2.5 py-1 backdrop-blur-sm">
+            <span className="h-1.5 w-1.5 rounded-full bg-teal-400" />
+            <span className="font-mono text-[10px] font-bold tracking-[0.06em] text-teal-300">
+              QUANTUM
+            </span>
+          </div>
+          <div
+            role="slider"
+            aria-label="Phase Curtain Comparison Slider"
+            aria-valuemin={5}
+            aria-valuemax={95}
+            aria-valuenow={Math.round(phaseCurtain)}
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft') setPhaseCurtain(phaseCurtain - 2);
+              if (e.key === 'ArrowRight') setPhaseCurtain(phaseCurtain + 2);
+            }}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              draggingRef.current = true;
+              setIsDraggingCurtain(true);
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              if (!draggingRef.current) return;
+              e.stopPropagation();
+              updateCurtainFromClientX(e.clientX);
+            }}
+            onPointerUp={(e) => {
+              draggingRef.current = false;
+              setIsDraggingCurtain(false);
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+              }
+            }}
+            onPointerCancel={() => {
+              draggingRef.current = false;
+              setIsDraggingCurtain(false);
+            }}
+            style={{ left: `${phaseCurtain}%`, touchAction: 'none' }}
+            className="absolute top-0 bottom-0 z-25 -translate-x-1/2 flex items-center justify-center w-12 cursor-ew-resize group focus:outline-none touch-none select-none"
+          >
+            <div className="h-full w-[1.5px] bg-[var(--ink-primary)]/70 group-hover:bg-[var(--accent-quantum)] transition-colors" />
+            <div
+              className={cn(
+                'absolute flex h-10 w-6 items-center justify-center rounded-full border border-[var(--ink-primary)]/80 bg-[var(--bg-surface)]/95 shadow-md backdrop-blur-sm transition-transform duration-150 group-hover:border-[var(--accent-quantum)]',
+                isDraggingCurtain && 'scale-[1.08] border-[var(--accent-quantum)]'
+              )}
+            >
+              <GripVertical className="h-3.5 w-3.5 text-[var(--ink-primary)]" />
+            </div>
+          </div>
+        </>
+      )}
 
       {/* Clamped Hover / Tap Reticle Inspector Floating Card */}
       {hoverInfo && !armedChaosTool && !selectedEntity && (

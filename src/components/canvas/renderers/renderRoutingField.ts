@@ -3,10 +3,13 @@ import {
   type CanvasTheme,
   type ViewportMapper,
 } from '@/components/canvas/canvasUtils';
+import { latLngToWorld, worldToLatLng } from '@/engine/geoProjection';
 import type {
   RoutingSolution,
   ScenarioGraph,
   SimulationStatus,
+  TruckLiveStatus,
+  TruckLocationEntry,
 } from '@/types/simulation';
 
 function segmentsIntersectPx(
@@ -33,6 +36,7 @@ export interface TruckPixelPos {
   truckIdx: number;
   px: number;
   py: number;
+  liveStatus?: TruckLiveStatus;
 }
 
 export function computeTruckPositionsPx(
@@ -40,18 +44,50 @@ export function computeTruckPositionsPx(
   solution: RoutingSolution,
   mapper: ViewportMapper,
   simStatus: SimulationStatus,
-  timeMs: number
+  timeMs: number,
+  truckLocations?: Record<string, TruckLocationEntry>,
+  simulateLiveMovement?: boolean
 ): TruckPixelPos[] {
   const nodes = graph.nodes;
   if (nodes.length === 0) return [];
   const depot = nodes[0];
   const dx0 = mapper.toPxX(depot.x);
   const dy0 = mapper.toPxY(depot.y);
+  const [depotLat, depotLng] = worldToLatLng(
+    depot.x,
+    depot.y,
+    graph.scenarioId,
+    graph.geoBounds
+  );
   const out: TruckPixelPos[] = [];
 
   for (let r = 0; r < solution.routes.length; r++) {
     const route = solution.routes[r];
     if (route.length === 0) continue;
+
+    const loc = truckLocations?.[`T${r + 1}`];
+    const hasCustomPos =
+      loc &&
+      (simulateLiveMovement ||
+        loc.status !== 'At Depot' ||
+        Math.abs(loc.lat - depotLat) > 0.002 ||
+        Math.abs(loc.lng - depotLng) > 0.002);
+
+    if (hasCustomPos && loc) {
+      const [wx, wy] = latLngToWorld(
+        loc.lat,
+        loc.lng,
+        graph.scenarioId,
+        graph.geoBounds
+      );
+      out.push({
+        truckIdx: r,
+        px: mapper.toPxX(wx),
+        py: mapper.toPxY(wy),
+        liveStatus: loc.status,
+      });
+      continue;
+    }
 
     if (simStatus === 'idle') {
       const angle = (r / Math.max(1, solution.routes.length)) * Math.PI * 2;
@@ -59,6 +95,7 @@ export function computeTruckPositionsPx(
         truckIdx: r,
         px: dx0 + Math.cos(angle) * 18,
         py: dy0 + Math.sin(angle) * 18,
+        liveStatus: loc?.status,
       });
       continue;
     }
@@ -71,7 +108,7 @@ export function computeTruckPositionsPx(
     pts.push([dx0, dy0]);
 
     if (pts.length < 2) {
-      out.push({ truckIdx: r, px: dx0, py: dy0 });
+      out.push({ truckIdx: r, px: dx0, py: dy0, liveStatus: loc?.status });
       continue;
     }
 
@@ -85,6 +122,7 @@ export function computeTruckPositionsPx(
       truckIdx: r,
       px: p0[0] + (p1[0] - p0[0]) * frac,
       py: p0[1] + (p1[1] - p0[1]) * frac,
+      liveStatus: loc?.status,
     });
   }
 
@@ -151,10 +189,17 @@ function drawTruckSymbol(
   truckNum: number,
   selected: boolean,
   overloaded: boolean,
-  theme: CanvasTheme
+  theme: CanvasTheme,
+  liveStatus?: TruckLiveStatus
 ) {
   ctx.save();
-  const bodyColor = overloaded ? '#EF4444' : '#10B981';
+  const bodyColor = overloaded
+    ? '#EF4444'
+    : liveStatus === 'Delayed'
+      ? '#F59E0B'
+      : liveStatus === 'Loading'
+        ? '#3B82F6'
+        : '#10B981';
 
   // Badge pill behind truck
   ctx.fillStyle = theme.surface;
@@ -241,6 +286,8 @@ export function renderRoutingField(
     selectedTruckId?: number | null;
     hiddenTruckIds?: number[];
     simStatus?: SimulationStatus;
+    truckLocations?: Record<string, TruckLocationEntry>;
+    simulateLiveMovement?: boolean;
   }
 ) {
   const nodes = graph.nodes;
@@ -383,13 +430,15 @@ export function renderRoutingField(
     theme
   );
 
-  // 6. Delivery Truck Symbols (at depot when idle, animated along route during simulation)
+  // 6. Delivery Truck Symbols (synced with live truckLocations & route animation)
   const truckPositions = computeTruckPositionsPx(
     graph,
     solution,
     mapper,
     simStatus,
-    timeMs
+    timeMs,
+    options?.truckLocations,
+    options?.simulateLiveMovement
   );
   for (const tp of truckPositions) {
     if (hiddenTruckIds.includes(tp.truckIdx)) continue;
@@ -402,7 +451,8 @@ export function renderRoutingField(
       tp.truckIdx + 1,
       selectedTruckId === tp.truckIdx,
       load > cap,
-      theme
+      theme,
+      tp.liveStatus
     );
   }
 }

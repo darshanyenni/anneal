@@ -39,7 +39,7 @@ function SingleRouteMapPane({
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
   const truckLayerRef = useRef<L.LayerGroup | null>(null);
   const truckMarkersRef = useRef<
-    Array<{ marker: L.Marker; path: Array<[number, number]> }>
+    Array<{ marker: L.Marker; path: Array<[number, number]>; hasLivePos: boolean }>
   >([]);
   const truckProgressRef = useRef(0);
   const prevScenarioRef = useRef('');
@@ -56,6 +56,8 @@ function SingleRouteMapPane({
     status,
     avgSpeedKmh,
     stopDwellMin,
+    truckLocations,
+    simulateLiveMovement,
   } = useSimulationStore();
 
   const stateRef = useRef({
@@ -69,6 +71,8 @@ function SingleRouteMapPane({
     status,
     avgSpeedKmh,
     stopDwellMin,
+    truckLocations,
+    simulateLiveMovement,
   });
   stateRef.current = {
     mode,
@@ -81,6 +85,8 @@ function SingleRouteMapPane({
     status,
     avgSpeedKmh,
     stopDwellMin,
+    truckLocations,
+    simulateLiveMovement,
   };
 
   useEffect(() => {
@@ -279,40 +285,65 @@ function SingleRouteMapPane({
             opacity: dimOthers ? 0.2 : isSelected ? 1 : 0.85,
           }).addTo(lg);
 
+          const truckKey = `T${truckNum}`;
+          const liveEntry = st.truckLocations[truckKey];
           const tIdx =
             snap.status === 'idle'
               ? 0
               : Math.min(pts.length - 1, Math.floor(truckProgressRef.current * (pts.length - 1)));
-          const truckPos = pts[tIdx] ?? depotLatLng;
+          const truckPos: [number, number] = liveEntry
+            ? [liveEntry.lat, liveEntry.lng]
+            : pts[tIdx] ?? depotLatLng;
           const remaining = cap - routeLoad;
           const estHours =
             routeDist / Math.max(1, st.avgSpeedKmh) +
             (route.length * st.stopDwellMin) / 60;
-          const deliveryStatus =
-            snap.status === 'idle'
-              ? 'At Depot (Idle)'
-              : snap.status === 'converged'
-                ? 'Simulated Movement · Optimized'
-                : 'Simulated Movement · En Route';
+          const liveStatus =
+            liveEntry?.status ??
+            (snap.status === 'idle' ? 'At Depot' : 'En Route');
+          const liveLabel =
+            liveEntry?.locationLabel ?? (depot.label || 'VIZAG-AP CORE');
+          const nextStopId = route[0];
+          const nextStopLabel =
+            nextStopId !== undefined && nodes[nextStopId]
+              ? nodes[nextStopId].label
+              : 'Depot Standby';
+          const etaMins = Math.max(
+            4,
+            Math.round((estHours * 60) / Math.max(1, route.length || 1))
+          );
+          const statusColor =
+            liveStatus === 'Delayed'
+              ? '#F59E0B'
+              : liveStatus === 'Loading'
+                ? '#3B82F6'
+                : liveStatus === 'At Depot'
+                  ? '#94A3B8'
+                  : '#10B981';
 
           const marker = L.marker(truckPos, {
-            icon: createTruckIcon(truckNum, isSelected, routeLoad > cap),
+            icon: createTruckIcon(truckNum, isSelected, routeLoad > cap, liveStatus),
             zIndexOffset: isSelected ? 600 : 300,
           })
             .bindPopup(
-              `<div style="min-width:195px;line-height:1.45;font-family:'JetBrains Mono',monospace;font-size:11px;">
-                <div style="font-weight:700;margin-bottom:4px;">TRUCK-${String(truckNum).padStart(2, '0')} (${isClassical ? 'Classical' : 'Quantum'})</div>
-                <div>Capacity: <b>${cap}u</b> · Load: <b>${routeLoad}u</b></div>
-                <div>Remaining: <b style="color:${remaining < 0 ? '#EF4444' : '#10B981'}">${remaining}u</b></div>
-                <div>Distance (est.): <b>${routeDist.toFixed(1)} km</b></div>
-                <div>Est. Time: <b>${estHours.toFixed(1)} hrs</b></div>
-                <div>Stops (${route.length}): ${route.slice(0, 6).map((id) => `#${id}`).join(', ')}${route.length > 6 ? '…' : ''}</div>
-                <div style="margin-top:4px;color:#10B981;">${deliveryStatus}</div>
+              `<div style="min-width:210px;line-height:1.45;font-family:'JetBrains Mono',monospace;font-size:11px;">
+                <div style="font-weight:700;margin-bottom:4px;">${truckKey} · TRUCK-${String(truckNum).padStart(2, '0')} (${isClassical ? 'Classical' : 'Quantum'})</div>
+                <div>Location: <b>${liveLabel}</b></div>
+                <div>Coords: <b>${truckPos[0].toFixed(4)}, ${truckPos[1].toFixed(4)}</b></div>
+                <div>Status: <b style="color:${statusColor}">${liveStatus}</b></div>
+                <div>Load / Cap: <b>${routeLoad}u / ${cap}u</b> (Rem: <b style="color:${remaining < 0 ? '#EF4444' : '#10B981'}">${remaining}u</b>)</div>
+                <div>Next Stop: <b>${nextStopLabel}</b> (${route.length} stops)</div>
+                <div>Est. ETA: <b>${route.length > 0 ? `~${etaMins} min · ${routeDist.toFixed(1)} km` : 'At Depot'}</b></div>
+                <div style="margin-top:4px;color:#94A3B8;font-size:10px;">${st.simulateLiveMovement ? 'Simulated Telemetry Active' : 'Shared Fleet Telemetry'}</div>
               </div>`
             )
             .addTo(tg);
 
-          truckMarkersRef.current.push({ marker, path: pts });
+          truckMarkersRef.current.push({
+            marker,
+            path: pts,
+            hasLivePos: Boolean(liveEntry),
+          });
         });
 
         for (let i = 1; i < nodes.length; i++) {
@@ -357,7 +388,17 @@ function SingleRouteMapPane({
 
     renderSnapshot(annealWorkerClient.getLatestSnapshot());
     return annealWorkerClient.subscribe(renderSnapshot);
-  }, [mode, selectedTruckId, hiddenTruckIds, showGhosts, disruptions, avgSpeedKmh, stopDwellMin]);
+  }, [
+    mode,
+    selectedTruckId,
+    hiddenTruckIds,
+    showGhosts,
+    disruptions,
+    avgSpeedKmh,
+    stopDwellMin,
+    truckLocations,
+    simulateLiveMovement,
+  ]);
 
   useEffect(() => {
     let raf = 0;
@@ -372,6 +413,7 @@ function SingleRouteMapPane({
         truckProgressRef.current = (truckProgressRef.current + dt * 0.12) % 1;
         const t = truckProgressRef.current;
         for (const item of truckMarkersRef.current) {
+          if (item.hasLivePos) continue;
           const pts = item.path;
           if (pts.length < 2) continue;
           const scaled = t * (pts.length - 1);
@@ -412,9 +454,8 @@ function SingleRouteMapPane({
 }
 
 export function RouteLeafletMap() {
-  const phaseCurtain = useSimulationStore((s) => s.phaseCurtain);
-  const viewMode =
-    phaseCurtain >= 75 ? 'classical' : phaseCurtain <= 25 ? 'quantum' : 'split';
+  const comparisonMode = useSimulationStore((s) => s.comparisonMode);
+  const viewMode = comparisonMode;
 
   const classicalRef = useRef<L.Map | null>(null);
   const quantumRef = useRef<L.Map | null>(null);
@@ -447,7 +488,19 @@ export function RouteLeafletMap() {
 
   if (viewMode === 'split') {
     return (
-      <div className="w-full h-full grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[var(--border-hairline)]">
+      <div className="relative w-full h-full grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[var(--border-hairline)]">
+        <div className="pointer-events-none absolute top-2.5 right-[51%] z-[460] hidden md:inline-flex items-center gap-1.5 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 backdrop-blur-sm">
+          <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+          <span className="font-mono text-[9px] font-bold tracking-[0.06em] text-amber-300">
+            CLASSICAL
+          </span>
+        </div>
+        <div className="pointer-events-none absolute top-2.5 right-2.5 z-[460] inline-flex items-center gap-1.5 rounded border border-teal-400/40 bg-teal-500/15 px-2 py-0.5 backdrop-blur-sm">
+          <span className="h-1.5 w-1.5 rounded-full bg-teal-400" />
+          <span className="font-mono text-[9px] font-bold tracking-[0.06em] text-teal-300">
+            QUANTUM
+          </span>
+        </div>
         <SingleRouteMapPane
           mode="classical"
           label="Classical Heuristic"

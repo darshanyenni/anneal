@@ -10,6 +10,7 @@ import {
   TruckIcon,
   WarehouseIcon,
 } from '@/components/icons/LogisticsIcons';
+import { LiveTruckLocationCard } from '@/components/sections/LiveTruckLocationCard';
 import { TabularCounter } from '@/components/custom/TabularCounter';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -304,6 +305,9 @@ export function OperationsOverview() {
             <span>Open Dock Schedule</span>
           </Button>
         </div>
+
+        {/* Shared Live Truck Location Control Card (Simulated Telemetry) */}
+        <LiveTruckLocationCard />
 
         {/* Fleet & Warehouse Readiness Summary Table */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

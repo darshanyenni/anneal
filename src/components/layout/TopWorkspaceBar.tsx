@@ -38,12 +38,6 @@ const SECTION_TITLES: Record<EmployeeSection, string> = {
   datasets: 'Dataset Upload & Export',
 };
 
-const VIEW_PRESETS = [
-  { id: 'classical', label: 'Classical', pct: 95 },
-  { id: 'split', label: 'Split', pct: 50 },
-  { id: 'quantum', label: 'Quantum', pct: 5 },
-] as const;
-
 export function TopWorkspaceBar() {
   const {
     activeSection,
@@ -53,7 +47,6 @@ export function TopWorkspaceBar() {
     scenario,
     params,
     phaseCurtain,
-    setPhaseCurtain,
     disruptions,
     telemetry,
     activeOverlay,
@@ -73,14 +66,6 @@ export function TopWorkspaceBar() {
       setHasOrKey(Boolean(resolveOpenRouterKey()));
     });
   }, []);
-
-  const isOptimizationView =
-    activeSection === 'routing' ||
-    activeSection === 'warehouse' ||
-    activeSection === 'scheduling';
-
-  const activePreset =
-    phaseCurtain >= 75 ? 'classical' : phaseCurtain <= 25 ? 'quantum' : 'split';
 
   const handleCopyLink = async () => {
     const url = serializeStateToUrl({
@@ -148,7 +133,7 @@ export function TopWorkspaceBar() {
         </button>
       </div>
 
-      {/* Center: Classical H vs Quantum H + View Switcher (Optimization Views) */}
+      {/* Center: Classical H vs Quantum H */}
       <div className="hidden md:flex items-center gap-3">
         <div className="flex items-center gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2.5 py-1 font-tabular text-[11px]">
           <span className="inline-flex items-center gap-1.5 text-[var(--accent-classical)]">
@@ -165,33 +150,6 @@ export function TopWorkspaceBar() {
             </span>
           </span>
         </div>
-
-        {isOptimizationView && (
-          <div
-            role="group"
-            aria-label="Comparison View"
-            className="flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-recessed)] p-0.5"
-          >
-            {VIEW_PRESETS.map((preset) => {
-              const active = activePreset === preset.id;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => setPhaseCurtain(preset.pct)}
-                  className={cn(
-                    'px-2.5 py-1 rounded text-[11px] font-mono font-medium transition-colors cursor-pointer',
-                    active
-                      ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs border border-[var(--border-hairline)]'
-                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] border border-transparent'
-                  )}
-                >
-                  {preset.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
       </div>
 
       {/* Right: AI Architect + Export + Theme */}

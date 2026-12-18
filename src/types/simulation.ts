@@ -81,6 +81,19 @@ export interface DockResource {
   capacityWeight: number;
 }
 
+export type TruckLiveStatus = 'En Route' | 'Loading' | 'Delayed' | 'At Depot';
+
+export interface TruckLocationEntry {
+  truckId: string; // 'T1' .. 'T14'
+  lat: number;
+  lng: number;
+  locationLabel: string;
+  status: TruckLiveStatus;
+  updatedAt: string;
+}
+
+export type ComparisonMode = 'classical' | 'split' | 'quantum';
+
 export interface FleetVehicle {
   id: string;
   truckIndex: number;

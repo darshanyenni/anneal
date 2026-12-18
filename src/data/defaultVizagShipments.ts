@@ -95,3 +95,37 @@ export const DEFAULT_KAGGLE_VIZAG_SHIPMENTS: DefaultShipmentSeed[] = [
   { id: 'KG-034', name: 'Bhimavaram-SE', lat: 16.544, lng: 81.521, demand: 24, priority: 3, windowStart: 20, windowEnd: 23, fuelCostInrPerKm: 20.75 },
   { id: 'KG-035', name: 'Amalapuram-Coast', lat: 16.578, lng: 82.006, demand: 40, priority: 3, windowStart: 6, windowEnd: 13, fuelCostInrPerKm: 24.32 },
 ];
+
+export function getCorridorLandmarks(scenarioId: string): DefaultHubSeed[] {
+  if (scenarioId === 'rotterdam-ruhr') {
+    return [
+      { label: 'EUROPOORT CORE', lat: 51.9244, lng: 4.4777 },
+      { label: 'Rotterdam Port', lat: 51.898, lng: 4.29 },
+      { label: 'Arnhem Hub', lat: 51.9851, lng: 5.8987 },
+      { label: 'Dusseldorf Gate', lat: 51.2277, lng: 6.7735 },
+      { label: 'Dortmund Ring', lat: 51.5136, lng: 7.4653 },
+      { label: 'Cologne South', lat: 50.9375, lng: 6.9603 },
+    ];
+  }
+  if (scenarioId === 'tokyo-micro') {
+    return [
+      { label: 'TOKYO BAY CORE', lat: 35.658, lng: 139.7514 },
+      { label: 'Shinjuku Micro', lat: 35.6895, lng: 139.6917 },
+      { label: 'Ueno North', lat: 35.7141, lng: 139.7774 },
+      { label: 'Shibuya West', lat: 35.658, lng: 139.7016 },
+      { label: 'Chiba East', lat: 35.6074, lng: 140.1065 },
+      { label: 'Yokohama South', lat: 35.4437, lng: 139.638 },
+    ];
+  }
+  if (scenarioId === 'pacific-med-air' || scenarioId === 'pacific-medair') {
+    return [
+      { label: 'CENTRAL AIR HUB', lat: 14.5995, lng: 120.9842 },
+      { label: 'Manila Bay', lat: 14.5547, lng: 121.0244 },
+      { label: 'Batangas Port', lat: 13.7565, lng: 121.0583 },
+      { label: 'Subic Airfield', lat: 14.7942, lng: 120.2797 },
+      { label: 'Calapan Dock', lat: 13.4125, lng: 121.1803 },
+      { label: 'Lucena East', lat: 13.9374, lng: 121.6172 },
+    ];
+  }
+  return [VIZAG_DEPOT, ...VIZAG_AP_HUBS];
+}

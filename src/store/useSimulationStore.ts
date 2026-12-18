@@ -1,5 +1,9 @@
 import { create } from 'zustand';
-import { VIZAG_AP_HUBS, VIZAG_DEPOT } from '@/data/defaultVizagShipments';
+import {
+  getCorridorLandmarks,
+  VIZAG_AP_HUBS,
+  VIZAG_DEPOT,
+} from '@/data/defaultVizagShipments';
 import {
   normalizeDatasetCoordinates,
   worldToLatLng,
@@ -10,6 +14,7 @@ import { parseStateFromUrl } from '@/utils/urlState';
 import type {
   AnnealingParams,
   ChaosTool,
+  ComparisonMode,
   DatasetSource,
   DisruptionEvent,
   FleetVehicle,
@@ -20,6 +25,8 @@ import type {
   SimulationStatus,
   SolverAlgorithm,
   TelemetrySnapshot,
+  TruckLiveStatus,
+  TruckLocationEntry,
   WorkerSnapshot,
 } from '@/types/simulation';
 
@@ -173,7 +180,10 @@ interface SimulationStore {
   scenario: ScenarioPreset;
   params: AnnealingParams;
   status: SimulationStatus;
+  comparisonMode: ComparisonMode;
   phaseCurtain: number; // 0..100, default 50
+  truckLocations: Record<string, TruckLocationEntry>;
+  simulateLiveMovement: boolean;
   armedChaosTool: ChaosTool | null;
   disruptions: DisruptionEvent[];
   telemetry: TelemetrySnapshot;
@@ -207,7 +217,18 @@ interface SimulationStore {
   setScenario: (scenarioId: string) => void;
   updateParams: (patch: Partial<AnnealingParams>) => void;
   setStatus: (status: SimulationStatus) => void;
+  setComparisonMode: (mode: ComparisonMode) => void;
   setPhaseCurtain: (pct: number) => void;
+  updateTruckLocation: (
+    truckId: string,
+    patch: Partial<{
+      lat: number;
+      lng: number;
+      locationLabel: string;
+      status: TruckLiveStatus;
+    }>
+  ) => void;
+  setSimulateLiveMovement: (on: boolean) => void;
   toggleChaosTool: (tool: ChaosTool | null) => void;
   detonateChaos: (x: number, y: number) => void;
   removeDisruption: (id: string) => void;
@@ -341,6 +362,34 @@ purgeStaleCachedDatasets();
 
 let workerInitialized = false;
 let scaleDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+let liveMoveTimer: ReturnType<typeof setInterval> | null = null;
+let liveMoveTick = 0;
+
+function stopLiveMoveTimer() {
+  if (liveMoveTimer !== null) {
+    clearInterval(liveMoveTimer);
+    liveMoveTimer = null;
+  }
+}
+
+function buildInitialTruckLocations(scenarioId: string): Record<string, TruckLocationEntry> {
+  const landmarks = getCorridorLandmarks(scenarioId);
+  const depot = landmarks[0] ?? VIZAG_DEPOT;
+  const nowIso = new Date().toISOString();
+  const out: Record<string, TruckLocationEntry> = {};
+  for (let i = 1; i <= 14; i++) {
+    const id = `T${i}`;
+    out[id] = {
+      truckId: id,
+      lat: depot.lat,
+      lng: depot.lng,
+      locationLabel: depot.label,
+      status: 'At Depot',
+      updatedAt: nowIso,
+    };
+  }
+  return out;
+}
 const rawUrlHydration = parseStateFromUrl();
 const urlHydration =
   rawUrlHydration &&
@@ -401,7 +450,16 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     assetCount: urlHydration?.assetCount ?? initialScenario.assetCount,
   },
   status: 'idle',
+  comparisonMode: urlHydration?.phaseCurtain !== undefined
+    ? urlHydration.phaseCurtain >= 99
+      ? 'classical'
+      : urlHydration.phaseCurtain <= 1
+        ? 'quantum'
+        : 'split'
+    : 'split',
   phaseCurtain: urlHydration?.phaseCurtain ?? 50,
+  truckLocations: buildInitialTruckLocations(initialScenario.id),
+  simulateLiveMovement: false,
   armedChaosTool: null,
   disruptions: urlHydration?.disruptions ?? [],
   telemetry: INITIAL_TELEMETRY,
@@ -596,6 +654,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       clearTimeout(scaleDebounceTimer);
       scaleDebounceTimer = null;
     }
+    stopLiveMoveTimer();
     const found = DEMO_SCENARIOS.find((s) => s.id === scenarioId);
     if (!found) return;
     const nextParams: AnnealingParams = {
@@ -603,6 +662,8 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       nodeScale: found.nodeCount,
       assetCount: found.assetCount,
     };
+    const landmarks = getCorridorLandmarks(found.id);
+    const depotLabel = landmarks[0]?.label ?? 'VIZAG-AP CORE';
     set({
       scenario: found,
       domain: found.domainFocus,
@@ -615,7 +676,9 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       lastRoutingSummary: null,
       lastSchedulingSummary: null,
       datasetSource: { kind: 'demo', label: found.name },
-      fleet: buildInitialFleet(found.assetCount),
+      fleet: buildInitialFleet(found.assetCount, depotLabel),
+      truckLocations: buildInitialTruckLocations(found.id),
+      simulateLiveMovement: false,
       params: nextParams,
     });
     annealWorkerClient.initScenario(found.domainFocus, found.id, nextParams, []);
@@ -638,8 +701,118 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
 
   setStatus: (status) => set({ status }),
 
+  setComparisonMode: (mode) =>
+    set({
+      comparisonMode: mode,
+      phaseCurtain: mode === 'classical' ? 100 : mode === 'quantum' ? 0 : 50,
+    }),
+
   setPhaseCurtain: (pct) =>
-    set({ phaseCurtain: Math.max(5, Math.min(95, pct)) }),
+    set({
+      comparisonMode: 'split',
+      phaseCurtain: Math.max(5, Math.min(95, pct)),
+    }),
+
+  updateTruckLocation: (truckId, patch) =>
+    set((state) => {
+      const prev =
+        state.truckLocations[truckId] ??
+        buildInitialTruckLocations(state.scenario.id)[truckId] ?? {
+          truckId,
+          lat: VIZAG_DEPOT.lat,
+          lng: VIZAG_DEPOT.lng,
+          locationLabel: VIZAG_DEPOT.label,
+          status: 'At Depot' as TruckLiveStatus,
+          updatedAt: new Date().toISOString(),
+        };
+      return {
+        truckLocations: {
+          ...state.truckLocations,
+          [truckId]: {
+            ...prev,
+            ...patch,
+            updatedAt: new Date().toISOString(),
+          },
+        },
+      };
+    }),
+
+  setSimulateLiveMovement: (on) => {
+    stopLiveMoveTimer();
+    set({ simulateLiveMovement: on });
+    if (!on) return;
+
+    const advanceOnce = () => {
+      liveMoveTick += 1;
+      const state = get();
+      const snap = annealWorkerClient.getLatestSnapshot();
+      const graph = snap?.graph;
+      const nodes = graph?.nodes ?? [];
+      const depot = nodes[0];
+      if (!graph || !depot) return;
+
+      const sol =
+        snap?.quantumSolution.kind === 'routing'
+          ? snap.quantumSolution
+          : snap?.classicalSolution.kind === 'routing'
+            ? snap.classicalSolution
+            : null;
+      const routes = sol?.routes ?? [];
+      const nowIso = new Date().toISOString();
+      const nextLocs = { ...state.truckLocations };
+
+      for (let idx = 0; idx < 14; idx++) {
+        const key = `T${idx + 1}`;
+        const prev = nextLocs[key];
+        const route = routes[idx] ?? [];
+        if (route.length === 0) {
+          const [lat, lng] = worldToLatLng(depot.x, depot.y, graph.scenarioId, graph.geoBounds);
+          nextLocs[key] = {
+            truckId: key,
+            lat,
+            lng,
+            locationLabel: depot.label || 'VIZAG-AP CORE',
+            status: prev?.status === 'Loading' ? 'Loading' : 'At Depot',
+            updatedAt: nowIso,
+          };
+          continue;
+        }
+
+        const pts: Array<{ x: number; y: number; label: string }> = [
+          { x: depot.x, y: depot.y, label: depot.label || 'VIZAG-AP CORE' },
+          ...route
+            .map((nid) => nodes[nid])
+            .filter(Boolean)
+            .map((nd) => ({ x: nd.x, y: nd.y, label: nd.label })),
+          { x: depot.x, y: depot.y, label: depot.label || 'VIZAG-AP CORE' },
+        ];
+
+        const t = ((liveMoveTick * 0.055 + idx * 0.13) % 1 + 1) % 1;
+        const scaled = t * (pts.length - 1);
+        const segIdx = Math.min(pts.length - 2, Math.floor(scaled));
+        const frac = scaled - segIdx;
+        const p0 = pts[segIdx];
+        const p1 = pts[segIdx + 1];
+        const wx = p0.x + (p1.x - p0.x) * frac;
+        const wy = p0.y + (p1.y - p0.y) * frac;
+        const [lat, lng] = worldToLatLng(wx, wy, graph.scenarioId, graph.geoBounds);
+
+        nextLocs[key] = {
+          truckId: key,
+          lat,
+          lng,
+          locationLabel: `En route → ${p1.label}`,
+          status: prev?.status === 'Delayed' ? 'Delayed' : 'En Route',
+          updatedAt: nowIso,
+        };
+      }
+
+      set({ truckLocations: nextLocs });
+    };
+
+    advanceOnce();
+    liveMoveTimer = setInterval(advanceOnce, 1200);
+  },
 
   toggleChaosTool: (tool) =>
     set((state) => ({
@@ -1101,16 +1274,21 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   },
 
   resetToDemoDataset: () => {
+    stopLiveMoveTimer();
     const state = get();
     const nextParams = {
       ...state.params,
       nodeScale: state.scenario.nodeCount,
       assetCount: state.scenario.assetCount,
     };
+    const landmarks = getCorridorLandmarks(state.scenario.id);
+    const depotLabel = landmarks[0]?.label ?? 'VIZAG-AP CORE';
     set({
       customGraph: null,
       datasetSource: { kind: 'demo', label: state.scenario.name },
-      fleet: buildInitialFleet(state.scenario.assetCount),
+      fleet: buildInitialFleet(state.scenario.assetCount, depotLabel),
+      truckLocations: buildInitialTruckLocations(state.scenario.id),
+      simulateLiveMovement: false,
       params: nextParams,
       status: 'idle',
       disruptions: [],
