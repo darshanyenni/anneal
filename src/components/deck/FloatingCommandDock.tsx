@@ -73,6 +73,7 @@ export function FloatingCommandDock() {
   const {
     domain,
     status,
+    fleetPlaying,
     params,
     updateParams,
     telemetry,
@@ -97,7 +98,7 @@ export function FloatingCommandDock() {
   } = useSimulationStore();
 
   const dockWrapperRef = useRef<HTMLDivElement>(null);
-  const isAnnealing = status === 'annealing';
+  const isAnnealing = status === 'annealing' || fleetPlaying;
   const showViewSwitcher = activeOverlay === 'none';
 
   return (

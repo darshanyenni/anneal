@@ -46,7 +46,9 @@ export function computeTruckPositionsPx(
   simStatus: SimulationStatus,
   timeMs: number,
   truckLocations?: Record<string, TruckLocationEntry>,
-  simulateLiveMovement?: boolean
+  simulateLiveMovement?: boolean,
+  fleetProgress?: number,
+  fleetPlaying?: boolean
 ): TruckPixelPos[] {
   const nodes = graph.nodes;
   if (nodes.length === 0) return [];
@@ -60,6 +62,10 @@ export function computeTruckPositionsPx(
     graph.geoBounds
   );
   const out: TruckPixelPos[] = [];
+  const activeProgress =
+    fleetProgress !== undefined
+      ? fleetProgress
+      : ((timeMs * 0.000085) % 1 + 1) % 1;
 
   for (let r = 0; r < solution.routes.length; r++) {
     const route = solution.routes[r];
@@ -70,8 +76,8 @@ export function computeTruckPositionsPx(
       loc &&
       (simulateLiveMovement ||
         loc.status !== 'At Depot' ||
-        Math.abs(loc.lat - depotLat) > 0.002 ||
-        Math.abs(loc.lng - depotLng) > 0.002);
+        Math.abs(loc.lat - depotLat) > 0.006 ||
+        Math.abs(loc.lng - depotLng) > 0.006);
 
     if (hasCustomPos && loc) {
       const [wx, wy] = latLngToWorld(
@@ -89,7 +95,9 @@ export function computeTruckPositionsPx(
       continue;
     }
 
-    if (simStatus === 'idle') {
+    const isAtResetDepot =
+      !fleetPlaying && simStatus === 'idle' && activeProgress === 0;
+    if (isAtResetDepot) {
       const angle = (r / Math.max(1, solution.routes.length)) * Math.PI * 2;
       out.push({
         truckIdx: r,
@@ -112,7 +120,7 @@ export function computeTruckPositionsPx(
       continue;
     }
 
-    const t = ((timeMs * 0.00011 + r * 0.13) % 1 + 1) % 1;
+    const t = ((activeProgress + r * 0.13) % 1 + 1) % 1;
     const scaled = t * (pts.length - 1);
     const idx = Math.min(pts.length - 2, Math.floor(scaled));
     const frac = scaled - idx;
@@ -288,6 +296,8 @@ export function renderRoutingField(
     simStatus?: SimulationStatus;
     truckLocations?: Record<string, TruckLocationEntry>;
     simulateLiveMovement?: boolean;
+    fleetProgress?: number;
+    fleetPlaying?: boolean;
   }
 ) {
   const nodes = graph.nodes;
@@ -438,7 +448,9 @@ export function renderRoutingField(
     simStatus,
     timeMs,
     options?.truckLocations,
-    options?.simulateLiveMovement
+    options?.simulateLiveMovement,
+    options?.fleetProgress,
+    options?.fleetPlaying
   );
   for (const tp of truckPositions) {
     if (hiddenTruckIds.includes(tp.truckIdx)) continue;

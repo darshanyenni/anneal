@@ -69,6 +69,7 @@ export function FixedControlBar() {
   const {
     domain,
     status,
+    fleetPlaying,
     params,
     updateParams,
     activeOverlay,
@@ -88,7 +89,7 @@ export function FixedControlBar() {
     setBenchmarkModalOpen,
   } = useSimulationStore();
 
-  const isAnnealing = status === 'annealing';
+  const isAnnealing = status === 'annealing' || fleetPlaying;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

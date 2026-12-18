@@ -24,7 +24,7 @@ export function useInstrumentShortcuts() {
 
       if (e.code === 'Space') {
         e.preventDefault();
-        if (state.status === 'annealing') {
+        if (state.status === 'annealing' || state.fleetPlaying) {
           state.pauseAnneal();
         } else {
           state.igniteAnneal();

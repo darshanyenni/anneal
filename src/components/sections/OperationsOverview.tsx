@@ -25,6 +25,7 @@ export function OperationsOverview() {
     scenario,
     domain,
     status,
+    fleetPlaying,
     params,
     telemetry,
     disruptions,
@@ -48,7 +49,7 @@ export function OperationsOverview() {
     return annealWorkerClient.subscribe((s) => setSnapshot(s));
   }, []);
 
-  const isAnnealing = status === 'annealing';
+  const isAnnealing = status === 'annealing' || fleetPlaying;
   const graph = snapshot?.graph;
   const nodes = graph?.nodes ?? [];
   const totalShipments = Math.max(0, nodes.length - 1);

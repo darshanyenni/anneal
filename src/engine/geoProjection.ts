@@ -175,9 +175,20 @@ export function latLngToWorld(
   customBounds?: GeoBounds
 ): [number, number] {
   const b = customBounds ?? getCorridorBounds(scenarioId);
-  const wx = (lng - b.minLng) / Math.max(1e-6, b.maxLng - b.minLng);
-  const wy = (b.maxLat - lat) / Math.max(1e-6, b.maxLat - b.minLat);
-  return [Math.max(0.05, Math.min(0.95, wx)), Math.max(0.05, Math.min(0.95, wy))];
+  const safeLat = Number.isFinite(lat) ? lat : (b.minLat + b.maxLat) / 2;
+  const safeLng = Number.isFinite(lng) ? lng : (b.minLng + b.maxLng) / 2;
+  const rawX = (safeLng - b.minLng) / Math.max(1e-6, b.maxLng - b.minLng);
+  const rawY = (b.maxLat - safeLat) / Math.max(1e-6, b.maxLat - b.minLat);
+
+  // Preserve exact linear mapping inside [0.06, 0.94] and softly compress
+  // out-of-range coordinates so multiple outside pins never stack onto one spot.
+  const softFit = (v: number) => {
+    if (v >= 0.06 && v <= 0.94) return v;
+    if (v < 0.06) return 0.06 - 0.045 * Math.tanh((0.06 - v) * 1.4);
+    return 0.94 + 0.045 * Math.tanh((v - 0.94) * 1.4);
+  };
+
+  return [softFit(rawX), softFit(rawY)];
 }
 
 export function worldRadiusToMeters(

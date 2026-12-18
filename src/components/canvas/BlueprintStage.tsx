@@ -18,7 +18,11 @@ import { isHubDisabled } from '@/engine/scenarios';
 import { worldToLatLng } from '@/engine/geoProjection';
 import { annealWorkerClient } from '@/engine/workerClient';
 import { useThemeStore } from '@/hooks/useTheme';
-import { useSimulationStore } from '@/store/useSimulationStore';
+import {
+  getSharedFleetProgress,
+  peekSharedFleetProgress,
+  useSimulationStore,
+} from '@/store/useSimulationStore';
 import type { ChaosTool, WorkerSnapshot } from '@/types/simulation';
 import { cn } from '@/lib/utils';
 
@@ -374,12 +378,15 @@ export function BlueprintStage() {
             const { graph, classicalSolution, quantumSolution, trotterSpread } = snap;
             const ghostsOn = store.showGhosts;
 
+            const fleetProgress = getSharedFleetProgress(timeMs);
             const routeOpts = {
               selectedTruckId: store.selectedTruckId,
               hiddenTruckIds: store.hiddenTruckIds,
               simStatus: store.status,
               truckLocations: store.truckLocations,
               simulateLiveMovement: store.simulateLiveMovement,
+              fleetProgress,
+              fleetPlaying: store.fleetPlaying,
             };
 
             const hubOpts = { selectedHubId: store.selectedHubId };
@@ -640,6 +647,7 @@ export function BlueprintStage() {
       const nodes = snap.graph.nodes;
 
       // 1. Check Truck Markers
+      const currentProgress = peekSharedFleetProgress();
       const trucks = computeTruckPositionsPx(
         snap.graph,
         sol,
@@ -647,8 +655,13 @@ export function BlueprintStage() {
         snap.status,
         performance.now(),
         st.truckLocations,
-        st.simulateLiveMovement
+        st.simulateLiveMovement,
+        currentProgress,
+        st.fleetPlaying
       );
+      const depotLatLng = nodes[0]
+        ? worldToLatLng(nodes[0].x, nodes[0].y, snap.scenarioId, snap.graph.geoBounds)
+        : [17.7041, 83.2976];
       for (const tp of trucks) {
         if (Math.hypot(px - tp.px, py - tp.py) < 16) {
           const route = sol.routes[tp.truckIdx] ?? [];
@@ -666,23 +679,42 @@ export function BlueprintStage() {
             dist / Math.max(1, avgSpeedKmh) + (route.length * stopDwellMin) / 60;
           const truckKey = `T${tp.truckIdx + 1}`;
           const liveEntry = st.truckLocations[truckKey];
-          const [fallbackLat, fallbackLng] = worldToLatLng(
+          const hasCustomOverride =
+            liveEntry &&
+            (st.simulateLiveMovement ||
+              liveEntry.status !== 'At Depot' ||
+              Math.abs(liveEntry.lat - depotLatLng[0]) > 0.006 ||
+              Math.abs(liveEntry.lng - depotLatLng[1]) > 0.006);
+          const [animLat, animLng] = worldToLatLng(
             mapper.toWorldX(tp.px),
             mapper.toWorldY(tp.py),
             snap.scenarioId,
             snap.graph.geoBounds
           );
-          const liveLat = liveEntry?.lat ?? fallbackLat;
-          const liveLng = liveEntry?.lng ?? fallbackLng;
-          const liveLabel = liveEntry?.locationLabel ?? (snap.status === 'idle' ? 'VIZAG-AP CORE' : 'Active Corridor');
-          const liveStatus = liveEntry?.status ?? (snap.status === 'idle' ? 'At Depot' : 'En Route');
+          const liveLat = hasCustomOverride && liveEntry ? liveEntry.lat : animLat;
+          const liveLng = hasCustomOverride && liveEntry ? liveEntry.lng : animLng;
+          const isMoving = st.fleetPlaying || st.simulateLiveMovement || snap.status === 'annealing';
+          const liveLabel =
+            hasCustomOverride && liveEntry
+              ? liveEntry.locationLabel
+              : isMoving || currentProgress > 0
+                ? `${nodes[0]?.label || 'VIZAG-AP CORE'} Corridor`
+                : nodes[0]?.label || 'VIZAG-AP CORE';
+          const liveStatus =
+            hasCustomOverride && liveEntry
+              ? liveEntry.status
+              : isMoving
+                ? 'En Route'
+                : currentProgress > 0
+                  ? 'Paused'
+                  : 'At Depot';
           const nextStopId = route[0];
           const nextStopNode = nextStopId !== undefined ? nodes[nextStopId] : undefined;
           const etaMins = Math.max(4, Math.round((estHours * 60) / Math.max(1, route.length || 1)));
           setSelectedTruckId(tp.truckIdx);
           setSelectedEntity({
             title: `${truckKey} · TRUCK-${String(tp.truckIdx + 1).padStart(2, '0')}`,
-            subtitle: `${liveStatus} · ${st.simulateLiveMovement ? 'Simulated Telemetry' : sideLabel}`,
+            subtitle: `${liveStatus} · Simulated Telemetry (${sideLabel})`,
             rows: [
               { label: 'Location', value: liveLabel },
               { label: 'Coordinates', value: `${liveLat.toFixed(4)}, ${liveLng.toFixed(4)}` },

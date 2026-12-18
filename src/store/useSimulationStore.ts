@@ -180,6 +180,7 @@ interface SimulationStore {
   scenario: ScenarioPreset;
   params: AnnealingParams;
   status: SimulationStatus;
+  fleetPlaying: boolean;
   comparisonMode: ComparisonMode;
   phaseCurtain: number; // 0..100, default 50
   truckLocations: Record<string, TruckLocationEntry>;
@@ -365,6 +366,41 @@ let scaleDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let liveMoveTimer: ReturnType<typeof setInterval> | null = null;
 let liveMoveTick = 0;
 
+// Shared 60fps truck playback progress (0.0 -> 1.0) synchronized across
+// Network Field and Geographical Map without triggering React re-renders per frame.
+let sharedFleetProgress = 0;
+let sharedFleetLastMs = 0;
+let sharedFleetPlaying = false;
+const SHARED_FLEET_SPEED_PER_SEC = 0.085;
+
+export function getSharedFleetProgress(nowMs: number = performance.now()): number {
+  if (sharedFleetPlaying) {
+    if (sharedFleetLastMs > 0) {
+      const dt = Math.min(0.05, Math.max(0, (nowMs - sharedFleetLastMs) / 1000));
+      sharedFleetProgress = (sharedFleetProgress + dt * SHARED_FLEET_SPEED_PER_SEC) % 1;
+    }
+    sharedFleetLastMs = nowMs;
+  } else {
+    sharedFleetLastMs = nowMs;
+  }
+  return sharedFleetProgress;
+}
+
+export function peekSharedFleetProgress(): number {
+  return sharedFleetProgress;
+}
+
+export function setSharedFleetPlaying(playing: boolean) {
+  sharedFleetPlaying = playing;
+  sharedFleetLastMs = typeof performance !== 'undefined' ? performance.now() : 0;
+}
+
+export function resetSharedFleetProgress() {
+  sharedFleetProgress = 0;
+  sharedFleetPlaying = false;
+  sharedFleetLastMs = typeof performance !== 'undefined' ? performance.now() : 0;
+}
+
 function stopLiveMoveTimer() {
   if (liveMoveTimer !== null) {
     clearInterval(liveMoveTimer);
@@ -450,6 +486,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     assetCount: urlHydration?.assetCount ?? initialScenario.assetCount,
   },
   status: 'idle',
+  fleetPlaying: false,
   comparisonMode: urlHydration?.phaseCurtain !== undefined
     ? urlHydration.phaseCurtain >= 99
       ? 'classical'
@@ -509,6 +546,8 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     if (!urlHydration && viewMode === 'simulator') {
       setTimeout(() => {
         if (get().status === 'idle') {
+          setSharedFleetPlaying(true);
+          set({ fleetPlaying: true });
           annealWorkerClient.start();
         }
       }, 350);
@@ -549,6 +588,8 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       });
       annealWorkerClient.initScenario('routing', deccan.id, nextParams, []);
       setTimeout(() => {
+        setSharedFleetPlaying(true);
+        set({ fleetPlaying: true });
         annealWorkerClient.start();
       }, 150);
       setTimeout(() => {
@@ -595,15 +636,19 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
 
     setTimeout(() => {
       if (get().viewMode === 'simulator' && get().status !== 'annealing') {
+        setSharedFleetPlaying(true);
+        set({ fleetPlaying: true });
         annealWorkerClient.start();
       }
     }, 240);
   },
 
   returnToHero: () => {
+    setSharedFleetPlaying(false);
     annealWorkerClient.pause();
     set({
       viewMode: 'hero',
+      fleetPlaying: false,
       activeOverlay: 'none',
       aiModalOpen: false,
       benchmarkModalOpen: false,
@@ -664,10 +709,12 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     };
     const landmarks = getCorridorLandmarks(found.id);
     const depotLabel = landmarks[0]?.label ?? 'VIZAG-AP CORE';
+    resetSharedFleetProgress();
     set({
       scenario: found,
       domain: found.domainFocus,
       status: 'idle',
+      fleetPlaying: false,
       disruptions: [],
       armedChaosTool: null,
       selectedTruckId: null,
@@ -864,16 +911,26 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   },
 
   igniteAnneal: () => {
+    setSharedFleetPlaying(true);
+    set({ fleetPlaying: true });
     annealWorkerClient.start();
   },
 
   pauseAnneal: () => {
+    setSharedFleetPlaying(false);
+    set({ fleetPlaying: false });
     annealWorkerClient.pause();
   },
 
   resetSimulation: () => {
+    stopLiveMoveTimer();
+    resetSharedFleetProgress();
+    const scenarioId = get().scenario.id;
     set({
       status: 'idle',
+      fleetPlaying: false,
+      simulateLiveMovement: false,
+      truckLocations: buildInitialTruckLocations(scenarioId),
       disruptions: [],
       armedChaosTool: null,
     });
@@ -1283,12 +1340,14 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     };
     const landmarks = getCorridorLandmarks(state.scenario.id);
     const depotLabel = landmarks[0]?.label ?? 'VIZAG-AP CORE';
+    resetSharedFleetProgress();
     set({
       customGraph: null,
       datasetSource: { kind: 'demo', label: state.scenario.name },
       fleet: buildInitialFleet(state.scenario.assetCount, depotLabel),
       truckLocations: buildInitialTruckLocations(state.scenario.id),
       simulateLiveMovement: false,
+      fleetPlaying: false,
       params: nextParams,
       status: 'idle',
       disruptions: [],
