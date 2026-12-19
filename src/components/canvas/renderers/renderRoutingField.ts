@@ -37,6 +37,7 @@ export interface TruckPixelPos {
   px: number;
   py: number;
   liveStatus?: TruckLiveStatus;
+  headingRad?: number;
 }
 
 export function computeTruckPositionsPx(
@@ -91,6 +92,7 @@ export function computeTruckPositionsPx(
         px: mapper.toPxX(wx),
         py: mapper.toPxY(wy),
         liveStatus: loc.status,
+        headingRad: ((loc.headingDeg - 90) * Math.PI) / 180,
       });
       continue;
     }
@@ -104,6 +106,7 @@ export function computeTruckPositionsPx(
         px: dx0 + Math.cos(angle) * 18,
         py: dy0 + Math.sin(angle) * 18,
         liveStatus: loc?.status,
+        headingRad: angle,
       });
       continue;
     }
@@ -116,7 +119,7 @@ export function computeTruckPositionsPx(
     pts.push([dx0, dy0]);
 
     if (pts.length < 2) {
-      out.push({ truckIdx: r, px: dx0, py: dy0, liveStatus: loc?.status });
+      out.push({ truckIdx: r, px: dx0, py: dy0, liveStatus: loc?.status, headingRad: 0 });
       continue;
     }
 
@@ -131,6 +134,7 @@ export function computeTruckPositionsPx(
       px: p0[0] + (p1[0] - p0[0]) * frac,
       py: p0[1] + (p1[1] - p0[1]) * frac,
       liveStatus: loc?.status,
+      headingRad: Math.atan2(p1[1] - p0[1], p1[0] - p0[0]),
     });
   }
 
@@ -198,16 +202,35 @@ function drawTruckSymbol(
   selected: boolean,
   overloaded: boolean,
   theme: CanvasTheme,
-  liveStatus?: TruckLiveStatus
+  liveStatus?: TruckLiveStatus,
+  headingRad?: number
 ) {
   ctx.save();
   const bodyColor = overloaded
     ? '#EF4444'
     : liveStatus === 'Delayed'
-      ? '#F59E0B'
+      ? '#FF8C1A'
       : liveStatus === 'Loading'
-        ? '#3B82F6'
-        : '#10B981';
+        ? '#7C3AED'
+        : liveStatus === 'En Route'
+          ? '#1E6BFF'
+          : '#00E58F';
+
+  // Directional heading pointer chevron
+  if (headingRad !== undefined && Number.isFinite(headingRad)) {
+    ctx.save();
+    ctx.translate(x + Math.cos(headingRad) * 16, y + Math.sin(headingRad) * 16);
+    ctx.rotate(headingRad);
+    ctx.beginPath();
+    ctx.moveTo(5, 0);
+    ctx.lineTo(-3, -3.5);
+    ctx.lineTo(-1.5, 0);
+    ctx.lineTo(-3, 3.5);
+    ctx.closePath();
+    ctx.fillStyle = bodyColor;
+    ctx.fill();
+    ctx.restore();
+  }
 
   // Badge pill behind truck
   ctx.fillStyle = theme.surface;
@@ -464,7 +487,8 @@ export function renderRoutingField(
       selectedTruckId === tp.truckIdx,
       load > cap,
       theme,
-      tp.liveStatus
+      tp.liveStatus,
+      tp.headingRad
     );
   }
 }

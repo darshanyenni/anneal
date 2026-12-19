@@ -306,6 +306,7 @@ export function BlueprintStage() {
     toggleChaosTool,
     detonateChaos,
     setSelectedTruckId,
+    openTruckDrawer,
     setSelectedHubId,
     setHubZoom,
     setHubPan,
@@ -712,6 +713,7 @@ export function BlueprintStage() {
           const nextStopNode = nextStopId !== undefined ? nodes[nextStopId] : undefined;
           const etaMins = Math.max(4, Math.round((estHours * 60) / Math.max(1, route.length || 1)));
           setSelectedTruckId(tp.truckIdx);
+          openTruckDrawer(truckKey);
           setSelectedEntity({
             title: `${truckKey} · TRUCK-${String(tp.truckIdx + 1).padStart(2, '0')}`,
             subtitle: `${liveStatus} · Simulated Telemetry (${sideLabel})`,

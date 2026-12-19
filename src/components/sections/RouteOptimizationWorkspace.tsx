@@ -15,7 +15,6 @@ export function RouteOptimizationWorkspace() {
     routeViewMode,
     setRouteViewMode,
     selectedTruckId,
-    setSelectedTruckId,
     hiddenTruckIds,
     toggleTruckVisibility,
     setAllTrucksVisible,
@@ -28,6 +27,7 @@ export function RouteOptimizationWorkspace() {
     avgSpeedKmh,
     stopDwellMin,
     comparisonMode,
+    openTruckDrawer,
   } = useSimulationStore();
 
   const [snapshot, setSnapshot] = useState<WorkerSnapshot | null>(() =>
@@ -314,9 +314,9 @@ export function RouteOptimizationWorkspace() {
               >
                 <button
                   type="button"
-                  onClick={() => setSelectedTruckId(idx)}
+                  onClick={() => openTruckDrawer(`T${idx + 1}`)}
                   className="inline-flex items-center gap-1 cursor-pointer"
-                  title={`Highlight Truck ${idx + 1} (${route.length} stops)`}
+                  title={`Inspect Truck T${idx + 1} (${route.length} stops)`}
                 >
                   <span className="font-semibold text-[var(--ink-primary)]">
                     T{idx + 1}

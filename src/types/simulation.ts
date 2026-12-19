@@ -89,7 +89,36 @@ export interface TruckLocationEntry {
   lng: number;
   locationLabel: string;
   status: TruckLiveStatus;
+  headingDeg: number;
+  speedKmh: number;
+  currentStopIndex: number;
+  progress: number; // 0..1
   updatedAt: string;
+}
+
+export interface TruckHistoryEvent {
+  id: string;
+  timestamp: string;
+  label: string;
+  detail: string;
+  status: TruckLiveStatus;
+}
+
+export type IncidentCategory =
+  | 'Breakdown'
+  | 'Traffic Delay'
+  | 'Shipment Issue'
+  | 'Road Closure';
+
+export interface IncidentReport {
+  id: string;
+  truckId: string;
+  category: IncidentCategory;
+  severity: 'High' | 'Medium' | 'Low';
+  description: string;
+  reportedBy: string;
+  timestamp: string;
+  resolved: boolean;
 }
 
 export type ComparisonMode = 'classical' | 'split' | 'quantum';

@@ -12,6 +12,8 @@ import { WaveScheduleWorkspace } from '@/components/sections/WaveScheduleWorkspa
 import { TelemetrySheet } from '@/components/layout/TelemetrySheet';
 import { BenchmarkModal } from '@/components/modals/BenchmarkModal';
 import { HamiltonianArchitectDrawer } from '@/components/architect/HamiltonianArchitectDrawer';
+import { TruckDetailsDrawer } from '@/components/drawers/TruckDetailsDrawer';
+import { EmployeeAiAssistantDrawer } from '@/components/sections/EmployeeAiAssistantDrawer';
 import { useInstrumentShortcuts } from '@/hooks/useInstrumentShortcuts';
 import { useSimulationStore } from '@/store/useSimulationStore';
 
@@ -27,14 +29,14 @@ function Workbench() {
 
   if (viewMode === 'hero') {
     return (
-      <div className="min-h-[100dvh] w-full bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
+      <div className="nexus-midnight-bg min-h-[100dvh] w-full bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
         <AnnealHero />
       </div>
     );
   }
 
   return (
-    <div className="h-[100dvh] w-[100dvw] overflow-hidden flex bg-[var(--bg-canvas)] text-[var(--ink-primary)] relative">
+    <div className="nexus-midnight-bg h-[100dvh] w-[100dvw] overflow-hidden flex bg-[var(--bg-canvas)] text-[var(--ink-primary)] relative">
       {/* Left Collapsible Employee Sidebar */}
       <EmployeeSidebar />
 
@@ -58,6 +60,8 @@ function Workbench() {
       <TelemetrySheet />
       <BenchmarkModal />
       <HamiltonianArchitectDrawer />
+      <TruckDetailsDrawer />
+      <EmployeeAiAssistantDrawer />
     </div>
   );
 }

@@ -107,7 +107,7 @@ export function FixedControlBar() {
     domain === 'routing' ? 'Vehicles' : domain === 'warehouse' ? 'Hubs' : 'Docks';
 
   return (
-    <footer className="relative shrink-0 z-30 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 md:px-4 py-2 flex flex-wrap items-center justify-between gap-2 select-none">
+    <footer className="nexus-glass-panel relative shrink-0 z-30 border-t px-3 md:px-4 py-2 flex flex-wrap items-center justify-between gap-2 select-none">
       {/* Popover Backdrop */}
       {(activeOverlay === 'chaos' || activeOverlay === 'physics') && (
         <div

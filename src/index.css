@@ -43,39 +43,40 @@
 }
 
 .dark {
-  --bg-canvas: #0B1120;
-  --bg-surface: #0F172A;
-  --bg-recessed: #131C31;
-  --border-hairline: #1E293B;
+  --bg-canvas: #04081A;
+  --bg-surface: rgba(11, 20, 52, 0.78);
+  --bg-recessed: rgba(15, 29, 72, 0.72);
+  --border-hairline: rgba(56, 189, 248, 0.25);
   --ink-primary: #F8FAFC;
-  --ink-secondary: #94A3B8;
+  --ink-secondary: #A5B4CE;
   --ink-muted: #64748B;
-  --accent-quantum: #2563EB;
-  --accent-classical: #F97316;
-  --accent-warehouse: #14B8A6;
-  --accent-ground: #10B981;
-  --accent-warning: #F59E0B;
+  --accent-quantum: #1E6BFF;
+  --accent-cyan: #00D8FF;
+  --accent-classical: #FF8C1A;
+  --accent-warehouse: #00D8FF;
+  --accent-ground: #00E58F;
+  --accent-warning: #FF8C1A;
   --accent-disruption: #EF4444;
-  --accent-bifurcation: #A78BFA;
+  --accent-bifurcation: #7C3AED;
 
-  --background: #0B1120;
+  --background: #04081A;
   --foreground: #F8FAFC;
-  --card: #0F172A;
+  --card: rgba(11, 20, 52, 0.78);
   --card-foreground: #F8FAFC;
-  --popover: #0F172A;
+  --popover: #0B1434;
   --popover-foreground: #F8FAFC;
-  --primary: #2563EB;
+  --primary: #1E6BFF;
   --primary-foreground: #FFFFFF;
-  --secondary: #131C31;
+  --secondary: rgba(15, 29, 72, 0.72);
   --secondary-foreground: #F8FAFC;
-  --muted: #131C31;
+  --muted: rgba(15, 29, 72, 0.72);
   --muted-foreground: #94A3B8;
-  --accent: #131C31;
+  --accent: rgba(30, 107, 255, 0.18);
   --accent-foreground: #F8FAFC;
   --destructive: #EF4444;
-  --border: #1E293B;
-  --input: #1E293B;
-  --ring: #2563EB;
+  --border: rgba(56, 189, 248, 0.25);
+  --input: rgba(56, 189, 248, 0.25);
+  --ring: #00D8FF;
 }
 
 @theme inline {
@@ -132,4 +133,70 @@
 .font-tabular {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+.dark .nexus-midnight-bg {
+  background-color: #04081A;
+  background-image:
+    radial-gradient(62% 52% at 16% 12%, rgba(30, 107, 255, 0.22), transparent 65%),
+    radial-gradient(50% 48% at 86% 18%, rgba(124, 58, 237, 0.18), transparent 65%),
+    linear-gradient(155deg, #04081A 0%, #07102E 52%, #04081A 100%);
+}
+
+.nexus-glass-panel {
+  background-color: var(--bg-surface);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-color: var(--border-hairline);
+}
+
+.dark .nexus-glass-panel {
+  box-shadow:
+    0 12px 30px -14px rgba(2, 6, 23, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.dark .nexus-glass-card-3d {
+  background: rgba(11, 20, 52, 0.78);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  box-shadow:
+    0 16px 36px -16px rgba(2, 6, 23, 0.9),
+    0 4px 12px -4px rgba(30, 107, 255, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
+}
+
+.dark .nexus-glass-card-3d:hover {
+  transform: translateY(-4px);
+  border-color: rgba(56, 189, 248, 0.48);
+  box-shadow:
+    0 24px 44px -16px rgba(2, 6, 23, 0.95),
+    0 8px 24px -6px rgba(30, 107, 255, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.dark .nexus-kpi-trucks {
+  background: linear-gradient(135deg, rgba(11, 44, 122, 0.88) 0%, rgba(30, 107, 255, 0.56) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 0 14px 28px -14px rgba(30, 107, 255, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.dark .nexus-kpi-deliveries {
+  background: linear-gradient(135deg, rgba(46, 16, 101, 0.88) 0%, rgba(124, 58, 237, 0.56) 100%);
+  border: 1px solid rgba(167, 139, 250, 0.35);
+  box-shadow: 0 14px 28px -14px rgba(124, 58, 237, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.dark .nexus-kpi-distance {
+  background: linear-gradient(135deg, rgba(8, 47, 73, 0.9) 0%, rgba(2, 132, 199, 0.54) 100%);
+  border: 1px solid rgba(0, 216, 255, 0.35);
+  box-shadow: 0 14px 28px -14px rgba(0, 216, 255, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.dark .nexus-kpi-ontime {
+  background: linear-gradient(135deg, rgba(5, 46, 43, 0.9) 0%, rgba(0, 200, 120, 0.5) 100%);
+  border: 1px solid rgba(0, 229, 143, 0.38);
+  box-shadow: 0 14px 28px -14px rgba(0, 229, 143, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }

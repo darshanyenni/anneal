@@ -10,6 +10,8 @@ import {
   TruckIcon,
   WarehouseIcon,
 } from '@/components/icons/LogisticsIcons';
+import { RouteLeafletMap } from '@/components/map/RouteLeafletMap';
+import { ActiveTrucksStrip } from '@/components/sections/ActiveTrucksStrip';
 import { LiveTruckLocationCard } from '@/components/sections/LiveTruckLocationCard';
 import { TabularCounter } from '@/components/custom/TabularCounter';
 import { Badge } from '@/components/ui/badge';
@@ -39,6 +41,7 @@ export function OperationsOverview() {
     igniteAnneal,
     pauseAnneal,
     resetSimulation,
+    openTruckDrawer,
   } = useSimulationStore();
 
   const [snapshot, setSnapshot] = useState<WorkerSnapshot | null>(() =>
@@ -163,73 +166,45 @@ export function OperationsOverview() {
           </div>
         </div>
 
-        {/* Live KPI Cards */}
+        {/* Live 3D Gradient KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 space-y-1.5">
+          <div className="nexus-kpi-trucks rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 space-y-1.5">
             <div className="flex items-center justify-between text-[var(--ink-secondary)]">
-              <span className="font-mono text-[11px]">Shipments &amp; Demand</span>
-              <ParcelIcon className="h-4 w-4 text-[var(--accent-quantum)]" />
+              <span className="font-mono text-[11px] text-[#BAE6FD]">Total Trucks &amp; Fleet</span>
+              <TruckIcon className="h-4 w-4 text-[#60A5FA]" />
             </div>
-            <div className="font-tabular text-2xl font-medium text-[var(--ink-primary)]">
-              {totalShipments} <span className="text-sm text-[var(--ink-muted)]">/ {totalDemand}u</span>
-            </div>
-            <div className="font-mono text-[11px] text-[var(--ink-muted)]">
-              Active delivery stops &amp; load
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 space-y-1.5">
-            <div className="flex items-center justify-between text-[var(--ink-secondary)]">
-              <span className="font-mono text-[11px]">Fleet &amp; Utilization</span>
-              <TruckIcon className="h-4 w-4 text-[var(--accent-ground)]" />
-            </div>
-            <div className="font-tabular text-2xl font-medium text-[var(--ink-primary)]">
+            <div className="font-tabular text-2xl font-semibold text-white">
               {activeVehicles.length}/{fleet.length}{' '}
-              <span className="text-sm text-[var(--ink-muted)]">({fleetUtilPct.toFixed(0)}%)</span>
+              <span className="text-sm text-[#BAE6FD]">({fleetUtilPct.toFixed(0)}%)</span>
             </div>
-            <div className="font-tabular text-[11px] text-[var(--ink-muted)]">
+            <div className="font-tabular text-[11px] text-[#BAE6FD]/90">
               {totalFleetCap}u total active capacity
             </div>
           </div>
 
-          <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 space-y-1.5">
+          <div className="nexus-kpi-deliveries rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 space-y-1.5">
             <div className="flex items-center justify-between text-[var(--ink-secondary)]">
-              <span className="font-mono text-[11px]">Hubs &amp; Dock Health</span>
-              <WarehouseIcon className="h-4 w-4 text-[var(--accent-warehouse)]" />
+              <span className="font-mono text-[11px] text-[#DDD6FE]">Total Deliveries &amp; Load</span>
+              <ParcelIcon className="h-4 w-4 text-[#C4B5FD]" />
             </div>
-            <div className="font-tabular text-2xl font-medium text-[var(--ink-primary)]">
-              {activeHubCount}/{graph?.candidateHubs.length ?? 0}{' '}
-              <span
-                className={
-                  dockHealth && dockHealth.dockConflicts > 0
-                    ? 'text-xs font-mono text-[var(--accent-warning)]'
-                    : 'text-xs font-mono text-[var(--accent-ground)]'
-                }
-              >
-                {dockHealth
-                  ? dockHealth.dockConflicts === 0
-                    ? '· Docks Conflict-Free'
-                    : `· ${dockHealth.dockConflicts} Dock Conflicts`
-                  : ''}
-              </span>
+            <div className="font-tabular text-2xl font-semibold text-white">
+              {totalShipments} <span className="text-sm text-[#DDD6FE]">/ {totalDemand}u</span>
             </div>
-            <div className="font-tabular text-[11px] text-[var(--ink-muted)]">
-              {dockHealth
-                ? `${dockHealth.dockCount} docks · ${dockHealth.onTimeRatePct.toFixed(0)}% on-time wave rate`
-                : 'Active regional facilities'}
+            <div className="font-mono text-[11px] text-[#E9D5FF]/90">
+              Active delivery stops &amp; cargo
             </div>
           </div>
 
-          <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 space-y-1.5">
+          <div className="nexus-kpi-distance rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 space-y-1.5">
             <div className="flex items-center justify-between text-[var(--ink-secondary)]">
-              <span className="font-mono text-[11px]">Fuel Cost &amp; Savings (INR)</span>
-              <AnalyticsIcon className="h-4 w-4 text-[var(--accent-ground)]" />
+              <span className="font-mono text-[11px] text-[#BAE6FD]">Distance &amp; Fuel (INR)</span>
+              <AnalyticsIcon className="h-4 w-4 text-[#00D8FF]" />
             </div>
-            <div className="font-tabular text-xl font-medium text-[var(--accent-ground)]">
+            <div className="font-tabular text-xl font-semibold text-white">
               {quantumFuelInr > 0 ? (
                 <>
                   {formatINR(quantumFuelInr)}{' '}
-                  <span className="text-xs text-[var(--ink-muted)]">
+                  <span className="text-xs text-[#00E58F]">
                     (−{formatINR(fuelSavingsInr)})
                   </span>
                 </>
@@ -242,18 +217,48 @@ export function OperationsOverview() {
                 />
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-2 font-tabular text-[11px] text-[var(--ink-muted)]">
+            <div className="flex flex-wrap items-center gap-2 font-tabular text-[11px] text-[#BAE6FD]/90">
               {classicalFuelInr > 0 ? (
-                <span>CL {formatINR(classicalFuelInr)} · {disruptions.length} chaos</span>
+                <span>
+                  CL {formatINR(classicalFuelInr)} ·{' '}
+                  {lastRoutingSummary ? `${lastRoutingSummary.quantumDistanceKm.toFixed(0)} km` : `${disruptions.length} chaos`}
+                </span>
               ) : (
                 <span>{disruptions.length} disruptions</span>
               )}
               {capViolations > 0 && (
-                <span className="inline-flex items-center gap-1 text-[var(--accent-disruption)] font-medium">
+                <span className="inline-flex items-center gap-1 text-[#EF4444] font-medium">
                   <DisruptionIcon className="h-3 w-3" />
                   {capViolations} cap over
                 </span>
               )}
+            </div>
+          </div>
+
+          <div className="nexus-kpi-ontime rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 space-y-1.5">
+            <div className="flex items-center justify-between text-[var(--ink-secondary)]">
+              <span className="font-mono text-[11px] text-[#A7F3D0]">On-Time &amp; Hub Health</span>
+              <WarehouseIcon className="h-4 w-4 text-[#00E58F]" />
+            </div>
+            <div className="font-tabular text-2xl font-semibold text-white">
+              {dockHealth ? `${dockHealth.onTimeRatePct.toFixed(0)}%` : '100%'}{' '}
+              <span
+                className={
+                  dockHealth && dockHealth.dockConflicts > 0
+                    ? 'text-xs font-mono text-[#FF8C1A]'
+                    : 'text-xs font-mono text-[#00E58F]'
+                }
+              >
+                {dockHealth
+                  ? dockHealth.dockConflicts === 0
+                    ? '· Conflict-Free'
+                    : `· ${dockHealth.dockConflicts} Conflicts`
+                  : ''}
+              </span>
+            </div>
+            <div className="font-tabular text-[11px] text-[#A7F3D0]/90">
+              {activeHubCount}/{graph?.candidateHubs.length ?? 0} hubs ·{' '}
+              {dockHealth ? `${dockHealth.dockCount} bays synced` : 'Active facilities'}
             </div>
           </div>
         </div>
@@ -307,6 +312,9 @@ export function OperationsOverview() {
           </Button>
         </div>
 
+        {/* 4-Card 3D Active Trucks Strip (Click any card -> 3D Truck Details Drawer) */}
+        <ActiveTrucksStrip />
+
         {/* Shared Live Truck Location Control Card (Simulated Telemetry) */}
         <LiveTruckLocationCard />
 
@@ -336,9 +344,11 @@ export function OperationsOverview() {
                 );
                 const headroom = veh.maxCapacity - load;
                 return (
-                  <div
+                  <button
                     key={veh.id}
-                    className="px-4 py-2 flex items-center justify-between gap-2 font-tabular text-[11px]"
+                    type="button"
+                    onClick={() => openTruckDrawer(`T${idx + 1}`)}
+                    className="w-full px-4 py-2 flex items-center justify-between gap-2 font-tabular text-[11px] hover:bg-[var(--bg-recessed)]/70 transition-colors text-left cursor-pointer"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="font-medium text-[var(--ink-primary)]">{veh.id}</span>
@@ -362,7 +372,7 @@ export function OperationsOverview() {
                           : `${headroom}u left`}
                       </span>
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -416,6 +426,77 @@ export function OperationsOverview() {
                 );
               })}
             </div>
+          </div>
+        </div>
+
+        {/* Live Network Map Preview + Fleet Performance & Delivery Analytics */}
+        <div className="nexus-glass-panel rounded-xl border overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-[11px] font-semibold text-[var(--ink-primary)]">
+              LIVE NETWORK CORRIDOR MAP (CLICK ANY TRUCK FOR 3D DETAILS)
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveSection('routing')}
+              className="inline-flex items-center gap-1 font-mono text-[10.5px] text-[#00D8FF] hover:underline cursor-pointer"
+            >
+              <span>Open 01 Route Planner</span>
+              <ArrowRight className="h-3 w-3" />
+            </button>
+          </div>
+          <div className="h-[240px] w-full relative">
+            <RouteLeafletMap />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="nexus-glass-panel rounded-xl border p-4 flex items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="font-mono text-[10.5px] font-semibold uppercase text-[#00E58F]">
+                Fleet Performance
+              </div>
+              <div className="font-tabular text-2xl font-bold text-[var(--ink-primary)]">
+                {dockHealth ? `${dockHealth.onTimeRatePct.toFixed(1)}%` : '100.0%'}
+              </div>
+              <div className="font-mono text-[10.5px] text-[var(--ink-secondary)]">
+                On-time SLA · {activeVehicles.length} active trucks
+              </div>
+            </div>
+            <svg width="72" height="72" viewBox="0 0 72 72" className="shrink-0" aria-hidden="true">
+              <circle cx="36" cy="36" r="28" fill="none" stroke="rgba(148,163,184,0.2)" strokeWidth="7" />
+              <circle
+                cx="36"
+                cy="36"
+                r="28"
+                fill="none"
+                stroke="#00E58F"
+                strokeWidth="7"
+                strokeDasharray={`${Math.round(((dockHealth?.onTimeRatePct ?? 100) / 100) * 175.9)} 175.9`}
+                strokeLinecap="round"
+                transform="rotate(-90 36 36)"
+              />
+            </svg>
+          </div>
+
+          <div className="lg:col-span-2 nexus-glass-panel rounded-xl border p-4 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-[11px] font-semibold uppercase text-[var(--ink-primary)]">
+                Delivery Analytics (On Time / In Transit / Delayed)
+              </span>
+              <div className="flex items-center gap-3 font-mono text-[10px]">
+                <span className="text-[#00E58F]">● On Time</span>
+                <span className="text-[#00D8FF]">● In Transit</span>
+                <span className="text-[#FF8C1A]">● Delayed</span>
+              </div>
+            </div>
+            <svg viewBox="0 0 420 88" className="w-full h-22" aria-hidden="true">
+              <line x1="0" y1="20" x2="420" y2="20" stroke="rgba(56,189,248,0.12)" strokeWidth="1" />
+              <line x1="0" y1="48" x2="420" y2="48" stroke="rgba(56,189,248,0.12)" strokeWidth="1" />
+              <line x1="0" y1="76" x2="420" y2="76" stroke="rgba(56,189,248,0.12)" strokeWidth="1" />
+              <path d="M 10 64 Q 85 50, 150 38 T 285 24 T 410 12" fill="none" stroke="#00E58F" strokeWidth="2.4" />
+              <path d="M 10 46 Q 95 34, 165 42 T 300 32 T 410 28" fill="none" stroke="#00D8FF" strokeWidth="2.2" />
+              <path d="M 10 74 Q 100 68, 175 72 T 305 76 T 410 78" fill="none" stroke="#FF8C1A" strokeWidth="2" strokeDasharray="4 3" />
+            </svg>
           </div>
         </div>
 

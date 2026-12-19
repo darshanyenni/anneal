@@ -29,26 +29,25 @@ export function createTruckIcon(
   truckNumber: number,
   selected: boolean,
   overloaded: boolean,
-  liveStatus?: TruckLiveStatus
+  liveStatus?: TruckLiveStatus,
+  headingDeg = 0
 ): L.DivIcon {
   const bg = overloaded
     ? '#EF4444'
     : liveStatus === 'Delayed'
-      ? '#F59E0B'
+      ? '#FF8C1A'
       : liveStatus === 'Loading'
-        ? '#2563EB'
+        ? '#7C3AED'
         : liveStatus === 'At Depot'
-          ? '#475569'
-          : '#10B981';
-  const ring = selected ? '0 0 0 3px #3B82F6, 0 2px 8px rgba(0,0,0,0.45)' : '0 2px 6px rgba(0,0,0,0.35)';
+          ? '#059669'
+          : '#1E6BFF';
+  const ring = selected
+    ? '0 0 0 3px #00D8FF, 0 4px 12px rgba(0,216,255,0.45)'
+    : '0 2px 8px rgba(2,6,23,0.45)';
   const html = `
-    <div style="display:flex;align-items:center;gap:3px;transform:translate(-50%,-50%);padding:2px 6px 2px 4px;border-radius:6px;background:${bg};border:1.5px solid #FFFFFF;box-shadow:${ring};color:#FFFFFF;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;white-space:nowrap;">
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/>
-        <path d="M15 18H9"/>
-        <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/>
-        <circle cx="17" cy="18" r="2"/>
-        <circle cx="7" cy="18" r="2"/>
+    <div style="display:flex;align-items:center;gap:3px;transform:translate(-50%,-50%);padding:2px 6px 2px 4px;border-radius:7px;background:${bg};border:1.5px solid #FFFFFF;box-shadow:${ring};color:#FFFFFF;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;white-space:nowrap;">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" style="transform:rotate(${Math.round(headingDeg)}deg);transform-origin:center;">
+        <path d="M12 2L19 21L12 17L5 21L12 2Z" />
       </svg>
       <span>T${truckNumber}</span>
     </div>

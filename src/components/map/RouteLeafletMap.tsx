@@ -9,6 +9,7 @@ import {
 } from '@/engine/geoProjection';
 import { annealWorkerClient } from '@/engine/workerClient';
 import {
+  computeBearingDeg,
   getSharedFleetProgress,
   peekSharedFleetProgress,
   useSimulationStore,
@@ -32,19 +33,26 @@ function distKm(ax: number, ay: number, bx: number, by: number): number {
   return Math.hypot(ax - bx, ay - by) * 140;
 }
 
-function interpolatePathLatLng(
+function interpolatePathState(
   pts: Array<[number, number]>,
   t: number
-): [number, number] {
-  if (pts.length === 0) return [17.7041, 83.2976];
-  if (pts.length === 1) return pts[0];
+): { pos: [number, number]; headingDeg: number } {
+  if (pts.length === 0) return { pos: [17.7041, 83.2976], headingDeg: 0 };
+  if (pts.length === 1) return { pos: pts[0], headingDeg: 0 };
   const clampedT = ((t % 1) + 1) % 1;
   const scaled = clampedT * (pts.length - 1);
   const idx = Math.min(pts.length - 2, Math.floor(scaled));
   const frac = scaled - idx;
   const p0 = pts[idx];
   const p1 = pts[idx + 1];
-  return [p0[0] + (p1[0] - p0[0]) * frac, p0[1] + (p1[1] - p0[1]) * frac];
+  const pos: [number, number] = [
+    p0[0] + (p1[0] - p0[0]) * frac,
+    p0[1] + (p1[1] - p0[1]) * frac,
+  ];
+  return {
+    pos,
+    headingDeg: computeBearingDeg(p0[0], p0[1], p1[0], p1[1]),
+  };
 }
 
 function buildTruckPopupHtml(params: {
@@ -133,6 +141,9 @@ function SingleRouteMapPane({
     stopDwellMin,
     truckLocations,
     simulateLiveMovement,
+    openTruckDrawer,
+    focusedTruckId,
+    focusedTruckNonce,
   } = useSimulationStore();
 
   const iconCache = useMemo(() => new Map<string, L.DivIcon>(), []);
@@ -141,12 +152,14 @@ function SingleRouteMapPane({
       truckNum: number,
       selected: boolean,
       overloaded: boolean,
-      liveStatus?: TruckLiveStatus
+      liveStatus?: TruckLiveStatus,
+      headingDeg = 0
     ): L.DivIcon => {
-      const key = `${truckNum}-${selected ? 1 : 0}-${overloaded ? 1 : 0}-${liveStatus ?? 'default'}`;
+      const qHeading = ((Math.round(headingDeg / 15) * 15) % 360 + 360) % 360;
+      const key = `${truckNum}-${selected ? 1 : 0}-${overloaded ? 1 : 0}-${liveStatus ?? 'default'}-${qHeading}`;
       let icon = iconCache.get(key);
       if (!icon) {
-        icon = createTruckIcon(truckNum, selected, overloaded, liveStatus);
+        icon = createTruckIcon(truckNum, selected, overloaded, liveStatus, qHeading);
         iconCache.set(key, icon);
       }
       return icon;
@@ -168,6 +181,7 @@ function SingleRouteMapPane({
     stopDwellMin,
     truckLocations,
     simulateLiveMovement,
+    openTruckDrawer,
   });
   stateRef.current = {
     mode,
@@ -183,6 +197,7 @@ function SingleRouteMapPane({
     stopDwellMin,
     truckLocations,
     simulateLiveMovement,
+    openTruckDrawer,
   };
 
   useEffect(() => {
@@ -405,12 +420,19 @@ function SingleRouteMapPane({
             depotLatLng[1] + Math.sin(depotSpreadAngle) * depotSpreadRadius,
           ];
           const t = ((currentProgress + rIdx * 0.13) % 1 + 1) % 1;
+          const interp = interpolatePathState(pts, t);
           const truckPos: [number, number] =
             hasCustomOverride && liveEntry
               ? [liveEntry.lat, liveEntry.lng]
               : isAtResetDepot
                 ? depotRingPos
-                : interpolatePathLatLng(pts, t);
+                : interp.pos;
+          const headingDeg =
+            hasCustomOverride && liveEntry
+              ? liveEntry.headingDeg
+              : isAtResetDepot
+                ? (depotSpreadAngle * 180) / Math.PI
+                : interp.headingDeg;
 
           const estHours =
             routeDist / Math.max(1, st.avgSpeedKmh) +
@@ -447,13 +469,17 @@ function SingleRouteMapPane({
               : isMoving || currentProgress > 0
                 ? `${depotLabel} Corridor`
                 : depotLabel;
-          const iconKey = `${truckNum}-${isSelected ? 1 : 0}-${routeLoad > cap ? 1 : 0}-${iconStatus}`;
+          const qHeading = ((Math.round(headingDeg / 15) * 15) % 360 + 360) % 360;
+          const iconKey = `${truckNum}-${isSelected ? 1 : 0}-${routeLoad > cap ? 1 : 0}-${iconStatus}-${qHeading}`;
           const popupKey = `${liveLabel}|${displayStatus}|${truckPos[0].toFixed(3)},${truckPos[1].toFixed(3)}`;
 
           const marker = L.marker(truckPos, {
-            icon: getMemoTruckIcon(truckNum, isSelected, routeLoad > cap, iconStatus),
+            icon: getMemoTruckIcon(truckNum, isSelected, routeLoad > cap, iconStatus, qHeading),
             zIndexOffset: isSelected ? 600 : 300,
           })
+            .on('click', () => {
+              stateRef.current.openTruckDrawer(truckKey);
+            })
             .bindPopup(
               buildTruckPopupHtml({
                 truckKey,
@@ -573,13 +599,18 @@ function SingleRouteMapPane({
         );
 
         let nextPos: [number, number];
+        let headingDeg = 0;
         if (hasCustomOverride && loc) {
           nextPos = [loc.lat, loc.lng];
+          headingDeg = loc.headingDeg;
         } else if (isAtResetDepot) {
           nextPos = item.depotLatLng;
+          headingDeg = (item.truckIdx * 30) % 360;
         } else {
           const t = ((progress + item.truckIdx * 0.13) % 1 + 1) % 1;
-          nextPos = interpolatePathLatLng(item.path, t);
+          const interp = interpolatePathState(item.path, t);
+          nextPos = interp.pos;
+          headingDeg = interp.headingDeg;
         }
 
         const cur = item.marker.getLatLng();
@@ -597,11 +628,12 @@ function SingleRouteMapPane({
               ? 'En Route'
               : 'At Depot';
         const overloaded = item.routeLoad > item.cap;
-        const iconKey = `${item.truckNum}-${item.isSelected ? 1 : 0}-${overloaded ? 1 : 0}-${iconStatus}`;
+        const qHeading = ((Math.round(headingDeg / 15) * 15) % 360 + 360) % 360;
+        const iconKey = `${item.truckNum}-${item.isSelected ? 1 : 0}-${overloaded ? 1 : 0}-${iconStatus}-${qHeading}`;
         if (item.lastIconKey !== iconKey) {
           item.lastIconKey = iconKey;
           item.marker.setIcon(
-            getMemoTruckIcon(item.truckNum, item.isSelected, overloaded, iconStatus)
+            getMemoTruckIcon(item.truckNum, item.isSelected, overloaded, iconStatus, qHeading)
           );
         }
 
@@ -651,6 +683,18 @@ function SingleRouteMapPane({
     raf = requestAnimationFrame(stepTrucks);
     return () => cancelAnimationFrame(raf);
   }, [getMemoTruckIcon]);
+
+  useEffect(() => {
+    if (!focusedTruckId || focusedTruckNonce === 0 || !mapRef.current) return;
+    const rec = truckMarkersRef.current.find((m) => m.truckKey === focusedTruckId);
+    if (!rec) return;
+    mapRef.current.flyTo(
+      rec.marker.getLatLng(),
+      Math.max(mapRef.current.getZoom(), 9),
+      { duration: 0.55 }
+    );
+    rec.marker.openPopup();
+  }, [focusedTruckId, focusedTruckNonce]);
 
   return (
     <div className="relative w-full h-full overflow-hidden">

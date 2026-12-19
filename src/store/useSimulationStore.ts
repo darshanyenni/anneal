@@ -25,6 +25,9 @@ import type {
   SimulationStatus,
   SolverAlgorithm,
   TelemetrySnapshot,
+  IncidentCategory,
+  IncidentReport,
+  TruckHistoryEvent,
   TruckLiveStatus,
   TruckLocationEntry,
   WorkerSnapshot,
@@ -133,6 +136,19 @@ function mapSnapshotToTelemetry(snap: WorkerSnapshot): TelemetrySnapshot {
 }
 
 export type ViewMode = 'hero' | 'simulator';
+export type PortalRole = 'admin' | 'employee' | 'driver';
+export type EmployeePortalTab =
+  | 'overview'
+  | 'profile'
+  | 'assigned-trucks'
+  | 'live-tracking'
+  | 'deliveries'
+  | 'analytics'
+  | 'attendance'
+  | 'messages'
+  | 'maintenance'
+  | 'settings';
+export type AdminPortalTab = 'overview' | 'incidents' | 'employees';
 export type EmployeeSection =
   | 'overview'
   | 'routing'
@@ -143,6 +159,13 @@ export type EmployeeSection =
   | 'datasets';
 export type RouteViewMode = 'network' | 'map';
 export type FuelMode = 'diesel' | 'ev';
+
+export interface NavHistoryEntry {
+  viewMode: ViewMode;
+  activePortal: PortalRole;
+  activeSection: EmployeeSection;
+  domain: OptimizationDomain;
+}
 
 export interface CsvShipmentInput {
   id: string;
@@ -157,6 +180,13 @@ export interface CsvShipmentInput {
 
 interface SimulationStore {
   viewMode: ViewMode;
+  activePortal: PortalRole;
+  adminTab: AdminPortalTab;
+  employeeTab: EmployeePortalTab;
+  aiAssistantOpen: boolean;
+  incidents: IncidentReport[];
+  navHistory: NavHistoryEntry[];
+  selectedDriverTruckId: string;
   activeSection: EmployeeSection;
   sidebarOpen: boolean;
   activeOverlay: ActiveOverlay;
@@ -184,6 +214,10 @@ interface SimulationStore {
   comparisonMode: ComparisonMode;
   phaseCurtain: number; // 0..100, default 50
   truckLocations: Record<string, TruckLocationEntry>;
+  truckHistory: Record<string, TruckHistoryEvent[]>;
+  detailTruckId: string | null;
+  focusedTruckId: string | null;
+  focusedTruckNonce: number;
   simulateLiveMovement: boolean;
   armedChaosTool: ChaosTool | null;
   disruptions: DisruptionEvent[];
@@ -207,9 +241,32 @@ interface SimulationStore {
   enterSimulator: (opts?: {
     domain?: OptimizationDomain;
     section?: EmployeeSection;
+    portal?: PortalRole;
     autoChaosDemo?: boolean;
   }) => void;
+  enterPortal: (
+    portal: PortalRole,
+    opts?: {
+      domain?: OptimizationDomain;
+      section?: EmployeeSection;
+      autoChaosDemo?: boolean;
+    }
+  ) => void;
   returnToHero: () => void;
+  returnToDashboardHub: () => void;
+  goBack: () => void;
+  setSelectedDriverTruckId: (truckId: string) => void;
+  setAdminTab: (tab: AdminPortalTab) => void;
+  setEmployeeTab: (tab: EmployeePortalTab) => void;
+  setAiAssistantOpen: (open: boolean) => void;
+  addIncident: (input: {
+    truckId: string;
+    category: IncidentCategory;
+    severity: 'High' | 'Medium' | 'Low';
+    description: string;
+    reportedBy?: string;
+  }) => void;
+  resolveIncident: (id: string) => void;
   setActiveOverlay: (overlay: ActiveOverlay) => void;
   toggleOverlay: (overlay: ActiveOverlay) => void;
   closeOverlays: () => void;
@@ -227,9 +284,17 @@ interface SimulationStore {
       lng: number;
       locationLabel: string;
       status: TruckLiveStatus;
+      headingDeg: number;
+      speedKmh: number;
+      currentStopIndex: number;
+      progress: number;
     }>
   ) => void;
   setSimulateLiveMovement: (on: boolean) => void;
+  openTruckDrawer: (truckId: string) => void;
+  closeTruckDrawer: () => void;
+  trackTruckLive: (truckId: string) => void;
+  optimizeTruckRoute: (truckId: string) => void;
   toggleChaosTool: (tool: ChaosTool | null) => void;
   detonateChaos: (x: number, y: number) => void;
   removeDisruption: (id: string) => void;
@@ -408,6 +473,19 @@ function stopLiveMoveTimer() {
   }
 }
 
+export function computeBearingDeg(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  const dLat = lat2 - lat1;
+  const dLng = (lng2 - lng1) * Math.cos(((lat1 + lat2) * Math.PI) / 360);
+  if (Math.abs(dLat) < 1e-7 && Math.abs(dLng) < 1e-7) return 0;
+  const deg = (Math.atan2(dLng, dLat) * 180) / Math.PI;
+  return ((deg % 360) + 360) % 360;
+}
+
 function buildInitialTruckLocations(scenarioId: string): Record<string, TruckLocationEntry> {
   const landmarks = getCorridorLandmarks(scenarioId);
   const depot = landmarks[0] ?? VIZAG_DEPOT;
@@ -421,8 +499,32 @@ function buildInitialTruckLocations(scenarioId: string): Record<string, TruckLoc
       lng: depot.lng,
       locationLabel: depot.label,
       status: 'At Depot',
+      headingDeg: (i * 25) % 360,
+      speedKmh: 0,
+      currentStopIndex: 0,
+      progress: 0,
       updatedAt: nowIso,
     };
+  }
+  return out;
+}
+
+function buildInitialTruckHistory(scenarioId: string): Record<string, TruckHistoryEvent[]> {
+  const landmarks = getCorridorLandmarks(scenarioId);
+  const depot = landmarks[0]?.label ?? 'VIZAG-AP CORE';
+  const nowIso = new Date().toISOString();
+  const out: Record<string, TruckHistoryEvent[]> = {};
+  for (let i = 1; i <= 14; i++) {
+    const id = `T${i}`;
+    out[id] = [
+      {
+        id: `${id}-init`,
+        timestamp: nowIso,
+        label: 'Telemetry Synced',
+        detail: `Assigned to ${depot} staging bay`,
+        status: 'At Depot',
+      },
+    ];
   }
   return out;
 }
@@ -456,6 +558,13 @@ const isWideNav =
 
 export const useSimulationStore = create<SimulationStore>((set, get) => ({
   viewMode: urlHydration ? 'simulator' : 'hero',
+  activePortal: 'admin',
+  adminTab: 'overview',
+  employeeTab: 'overview',
+  aiAssistantOpen: false,
+  incidents: [],
+  navHistory: [],
+  selectedDriverTruckId: 'T1',
   activeSection: urlHydration?.domain ? urlHydration.domain : 'overview',
   sidebarOpen: isWideNav,
   activeOverlay: 'none',
@@ -496,6 +605,10 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     : 'split',
   phaseCurtain: urlHydration?.phaseCurtain ?? 50,
   truckLocations: buildInitialTruckLocations(initialScenario.id),
+  truckHistory: buildInitialTruckHistory(initialScenario.id),
+  detailTruckId: null,
+  focusedTruckId: null,
+  focusedTruckNonce: 0,
   simulateLiveMovement: false,
   armedChaosTool: null,
   disruptions: urlHydration?.disruptions ?? [],
@@ -560,21 +673,44 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     }
   },
 
+  enterPortal: (portal, opts) => {
+    get().enterSimulator({ ...opts, portal });
+  },
+
   enterSimulator: (opts) => {
     if (!workerInitialized) {
       get().initEngine();
     }
+    const prev = get();
+    const targetPortal: PortalRole = opts?.portal ?? prev.activePortal ?? 'admin';
     const targetDomain = opts?.domain;
-    const targetSection = opts?.section ?? targetDomain ?? 'routing';
+    const defaultSection: EmployeeSection =
+      targetPortal === 'admin'
+        ? 'overview'
+        : targetPortal === 'employee'
+          ? 'overview'
+          : 'overview';
+    const targetSection = opts?.section ?? targetDomain ?? defaultSection;
+
+    const historyEntry: NavHistoryEntry = {
+      viewMode: prev.viewMode,
+      activePortal: prev.activePortal,
+      activeSection: prev.activeSection,
+      domain: prev.domain,
+    };
+    const nextHistory = [...prev.navHistory.slice(-19), historyEntry];
+
     if (opts?.autoChaosDemo) {
       const deccan = DEMO_SCENARIOS[0];
       const nextParams: AnnealingParams = {
-        ...get().params,
+        ...prev.params,
         nodeScale: deccan.nodeCount,
         assetCount: deccan.assetCount,
       };
       set({
         viewMode: 'simulator',
+        activePortal: targetPortal,
+        navHistory: nextHistory,
         activeSection: 'routing',
         activeOverlay: 'none',
         aiModalOpen: false,
@@ -612,10 +748,12 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       return;
     }
 
-    if (targetDomain && targetDomain !== get().domain) {
-      const { scenario, params, disruptions, customGraph } = get();
+    if (targetDomain && targetDomain !== prev.domain) {
+      const { scenario, params, disruptions, customGraph } = prev;
       set({
         viewMode: 'simulator',
+        activePortal: targetPortal,
+        navHistory: nextHistory,
         activeSection: targetSection,
         activeOverlay: 'none',
         aiModalOpen: false,
@@ -627,6 +765,8 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     } else {
       set({
         viewMode: 'simulator',
+        activePortal: targetPortal,
+        navHistory: nextHistory,
         activeSection: targetSection,
         activeOverlay: 'none',
         aiModalOpen: false,
@@ -643,17 +783,140 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     }, 240);
   },
 
+  returnToDashboardHub: () => {
+    get().returnToHero();
+  },
+
   returnToHero: () => {
+    const prev = get();
     setSharedFleetPlaying(false);
     annealWorkerClient.pause();
+    const nextHistory =
+      prev.viewMode === 'simulator'
+        ? [
+            ...prev.navHistory.slice(-19),
+            {
+              viewMode: prev.viewMode,
+              activePortal: prev.activePortal,
+              activeSection: prev.activeSection,
+              domain: prev.domain,
+            },
+          ]
+        : prev.navHistory;
     set({
       viewMode: 'hero',
+      navHistory: nextHistory,
       fleetPlaying: false,
       activeOverlay: 'none',
       aiModalOpen: false,
       benchmarkModalOpen: false,
     });
   },
+
+  goBack: () => {
+    const prev = get();
+    if (prev.navHistory.length === 0) {
+      if (prev.viewMode === 'simulator') {
+        setSharedFleetPlaying(false);
+        annealWorkerClient.pause();
+        set({
+          viewMode: 'hero',
+          fleetPlaying: false,
+          activeOverlay: 'none',
+          aiModalOpen: false,
+          benchmarkModalOpen: false,
+        });
+      }
+      return;
+    }
+
+    const nextHistory = [...prev.navHistory];
+    const target = nextHistory.pop()!;
+
+    if (target.viewMode === 'hero') {
+      setSharedFleetPlaying(false);
+      annealWorkerClient.pause();
+      set({
+        viewMode: 'hero',
+        navHistory: nextHistory,
+        fleetPlaying: false,
+        activeOverlay: 'none',
+        aiModalOpen: false,
+        benchmarkModalOpen: false,
+      });
+      return;
+    }
+
+    const domainChanged = target.domain !== prev.domain;
+    set({
+      viewMode: 'simulator',
+      activePortal: target.activePortal,
+      activeSection: target.activeSection,
+      domain: target.domain,
+      navHistory: nextHistory,
+      activeOverlay: 'none',
+      aiModalOpen: false,
+      benchmarkModalOpen: false,
+    });
+    if (domainChanged) {
+      const { scenario, params, disruptions, customGraph } = get();
+      annealWorkerClient.initScenario(target.domain, scenario.id, params, disruptions, customGraph);
+    }
+  },
+
+  setSelectedDriverTruckId: (selectedDriverTruckId) => set({ selectedDriverTruckId }),
+
+  setAdminTab: (adminTab) => {
+    const prev = get();
+    const isNarrow = typeof window !== 'undefined' && window.innerWidth < 1024;
+    if (prev.activeSection !== 'overview') {
+      set({ activeSection: 'overview', adminTab });
+    } else {
+      set({ adminTab });
+    }
+    if (isNarrow) {
+      set({ sidebarOpen: false });
+    }
+  },
+
+  setEmployeeTab: (employeeTab) => {
+    const prev = get();
+    const isNarrow = typeof window !== 'undefined' && window.innerWidth < 1024;
+    if (prev.activeSection !== 'overview') {
+      set({ activeSection: 'overview', employeeTab });
+    } else {
+      set({ employeeTab });
+    }
+    if (isNarrow) {
+      set({ sidebarOpen: false });
+    }
+  },
+
+  setAiAssistantOpen: (aiAssistantOpen) => set({ aiAssistantOpen }),
+
+  addIncident: (input) =>
+    set((state) => {
+      const next: IncidentReport = {
+        id: `INC-${Date.now().toString().slice(-5)}`,
+        truckId: input.truckId,
+        category: input.category,
+        severity: input.severity,
+        description: input.description.trim(),
+        reportedBy: input.reportedBy ?? 'Darshan (Employee Portal)',
+        timestamp: new Date().toISOString(),
+        resolved: false,
+      };
+      return {
+        incidents: [next, ...state.incidents],
+      };
+    }),
+
+  resolveIncident: (id) =>
+    set((state) => ({
+      incidents: state.incidents.map((inc) =>
+        inc.id === id ? { ...inc, resolved: !inc.resolved } : inc
+      ),
+    })),
 
   setActiveOverlay: (overlay) =>
     set({
@@ -770,19 +1033,106 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
           lng: VIZAG_DEPOT.lng,
           locationLabel: VIZAG_DEPOT.label,
           status: 'At Depot' as TruckLiveStatus,
+          headingDeg: 0,
+          speedKmh: 0,
+          currentStopIndex: 0,
+          progress: 0,
           updatedAt: new Date().toISOString(),
         };
+      const nextLat = patch.lat ?? prev.lat;
+      const nextLng = patch.lng ?? prev.lng;
+      const computedHeading =
+        patch.headingDeg ??
+        (patch.lat !== undefined || patch.lng !== undefined
+          ? computeBearingDeg(prev.lat, prev.lng, nextLat, nextLng)
+          : prev.headingDeg);
+      const nextStatus = patch.status ?? prev.status;
+      const nextSpeed =
+        patch.speedKmh ??
+        (nextStatus === 'At Depot'
+          ? 0
+          : nextStatus === 'Loading'
+            ? 0
+            : nextStatus === 'Delayed'
+              ? 18
+              : state.avgSpeedKmh);
+      const nowIso = new Date().toISOString();
+      const prevEvents = state.truckHistory[truckId] ?? [];
+      const newEvt: TruckHistoryEvent = {
+        id: `${truckId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: nowIso,
+        label: patch.status ? `Status → ${nextStatus}` : 'GPS Beacon Updated',
+        detail: `${patch.locationLabel ?? prev.locationLabel} (${nextLat.toFixed(4)}, ${nextLng.toFixed(4)})`,
+        status: nextStatus,
+      };
       return {
         truckLocations: {
           ...state.truckLocations,
           [truckId]: {
             ...prev,
             ...patch,
-            updatedAt: new Date().toISOString(),
+            lat: nextLat,
+            lng: nextLng,
+            headingDeg: computedHeading,
+            speedKmh: nextSpeed,
+            status: nextStatus,
+            updatedAt: nowIso,
           },
+        },
+        truckHistory: {
+          ...state.truckHistory,
+          [truckId]: [newEvt, ...prevEvents].slice(0, 14),
         },
       };
     }),
+
+  openTruckDrawer: (truckId) => {
+    const idx = Math.max(0, Number(truckId.replace('T', '')) - 1);
+    set({
+      detailTruckId: truckId,
+      selectedTruckId: Number.isFinite(idx) ? idx : null,
+    });
+  },
+
+  closeTruckDrawer: () => set({ detailTruckId: null }),
+
+  trackTruckLive: (truckId) => {
+    const idx = Math.max(0, Number(truckId.replace('T', '')) - 1);
+    const prev = get();
+    setSharedFleetPlaying(true);
+    if (!prev.simulateLiveMovement) {
+      prev.setSimulateLiveMovement(true);
+    }
+    set((s) => ({
+      fleetPlaying: true,
+      selectedTruckId: Number.isFinite(idx) ? idx : s.selectedTruckId,
+      focusedTruckId: truckId,
+      focusedTruckNonce: s.focusedTruckNonce + 1,
+      routeViewMode: 'map',
+    }));
+    if (get().domain !== 'routing') {
+      get().setDomain('routing');
+    } else if (get().activeSection !== 'routing') {
+      get().setActiveSection('routing');
+    }
+  },
+
+  optimizeTruckRoute: (truckId) => {
+    const idx = Math.max(0, Number(truckId.replace('T', '')) - 1);
+    set({
+      selectedTruckId: Number.isFinite(idx) ? idx : null,
+      comparisonMode: 'quantum',
+      phaseCurtain: 0,
+    });
+    if (get().domain !== 'routing') {
+      get().setDomain('routing');
+    } else if (get().activeSection !== 'routing') {
+      get().setActiveSection('routing');
+    }
+    setTimeout(() => {
+      get().igniteAnneal();
+    }, 120);
+  },
 
   setSimulateLiveMovement: (on) => {
     stopLiveMoveTimer();
@@ -820,6 +1170,10 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
             lng,
             locationLabel: depot.label || 'VIZAG-AP CORE',
             status: prev?.status === 'Loading' ? 'Loading' : 'At Depot',
+            headingDeg: prev?.headingDeg ?? 0,
+            speedKmh: 0,
+            currentStopIndex: 0,
+            progress: 0,
             updatedAt: nowIso,
           };
           continue;
@@ -843,13 +1197,20 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
         const wx = p0.x + (p1.x - p0.x) * frac;
         const wy = p0.y + (p1.y - p0.y) * frac;
         const [lat, lng] = worldToLatLng(wx, wy, graph.scenarioId, graph.geoBounds);
+        const [nextLat, nextLng] = worldToLatLng(p1.x, p1.y, graph.scenarioId, graph.geoBounds);
+        const headingDeg = computeBearingDeg(lat, lng, nextLat, nextLng);
+        const nextStatus: TruckLiveStatus = prev?.status === 'Delayed' ? 'Delayed' : 'En Route';
 
         nextLocs[key] = {
           truckId: key,
           lat,
           lng,
           locationLabel: `En route → ${p1.label}`,
-          status: prev?.status === 'Delayed' ? 'Delayed' : 'En Route',
+          status: nextStatus,
+          headingDeg,
+          speedKmh: nextStatus === 'Delayed' ? 18 : state.avgSpeedKmh,
+          currentStopIndex: Math.min(route.length, segIdx),
+          progress: t,
           updatedAt: nowIso,
         };
       }
@@ -948,7 +1309,21 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   setShowGhosts: (showGhosts) => set({ showGhosts }),
   setOscilloscopePinned: (oscilloscopePinned) => set({ oscilloscopePinned }),
   setActiveSection: (activeSection) => {
+    const prev = get();
     const isNarrow = typeof window !== 'undefined' && window.innerWidth < 1024;
+    if (prev.viewMode === 'simulator' && prev.activeSection !== activeSection) {
+      set({
+        navHistory: [
+          ...prev.navHistory.slice(-19),
+          {
+            viewMode: prev.viewMode,
+            activePortal: prev.activePortal,
+            activeSection: prev.activeSection,
+            domain: prev.domain,
+          },
+        ],
+      });
+    }
     if (
       activeSection === 'routing' ||
       activeSection === 'warehouse' ||

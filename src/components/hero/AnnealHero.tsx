@@ -1,542 +1,448 @@
-import { ArrowRight, LayoutDashboard } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Cpu,
+  Navigation,
+  Route,
+  ShieldCheck,
+  Truck,
+  UserCheck,
+} from 'lucide-react';
 import { motion } from 'framer-motion';
-import BlurText from '@/components/BlurText';
 import DotGrid from '@/components/DotGrid';
 import SpotlightCard from '@/components/SpotlightCard';
-import SwitchButton from '@/components/kokonutui/switch-button';
+import { HeaderStatusCluster } from '@/components/layout/HeaderStatusCluster';
 import {
-  DisruptionIcon,
+  DockDoorIcon,
   RoutePathIcon,
+  WarehouseIcon,
 } from '@/components/icons/LogisticsIcons';
+import { annealWorkerClient } from '@/engine/workerClient';
 import { useTheme } from '@/hooks/useTheme';
-import {
-  useSimulationStore,
-  type EmployeeSection,
-} from '@/store/useSimulationStore';
-import type { OptimizationDomain } from '@/types/simulation';
+import { useSimulationStore, type PortalRole } from '@/store/useSimulationStore';
+import type { WorkerSnapshot } from '@/types/simulation';
 import { cn } from '@/lib/utils';
 
-type HeroCardId = OptimizationDomain | 'dashboard';
-
-const MODULE_CARDS: {
-  id: HeroCardId;
-  code: string;
+const PORTAL_CARDS: Array<{
+  role: PortalRole;
+  badge: string;
   title: string;
-  description: string;
-  accentVar: string;
-  spotlightColor: string;
-  target: { domain?: OptimizationDomain; section: EmployeeSection };
-}[] = [
+  subtitle: string;
+  cta: string;
+  glowColor: string;
+  accentHex: string;
+  borderClass: string;
+  pillClass: string;
+  buttonClass: string;
+  icon: React.FC<{ className?: string }>;
+  highlights: string[];
+}> = [
   {
-    id: 'routing',
-    code: '01',
-    title: 'ROUTE PLANNER',
-    description:
-      'Multi-truck route optimization, fuel cost (₹) tracking, and live road disruption rerouting.',
-    accentVar: 'var(--accent-quantum)',
-    spotlightColor: '#3984F6',
-    target: { domain: 'routing', section: 'routing' },
+    role: 'admin',
+    badge: '01 · FULL CONTROL TOWER',
+    title: 'Admin Portal',
+    subtitle: 'Full optimization suite, facility balancing, dock scheduling & CSV pipeline.',
+    cta: 'Enter Admin Control Tower',
+    glowColor: '#1E6BFF',
+    accentHex: '#1E6BFF',
+    borderClass: 'hover:border-[#1E6BFF]/70',
+    pillClass: 'border-[#1E6BFF]/45 bg-[#1E6BFF]/15 text-[#60A5FA]',
+    buttonClass:
+      'bg-gradient-to-r from-[#1E6BFF] to-[#7C3AED] hover:from-[#1557D6] hover:to-[#6D28D9] text-white shadow-[0_8px_22px_-6px_rgba(30,107,255,0.65)]',
+    icon: ShieldCheck,
+    highlights: [
+      '01 Route Planner (Classical | Split | Quantum)',
+      '02 Warehouse Network & Outage Recovery',
+      '03 Dock Schedule & CSV Dataset Upload',
+    ],
   },
   {
-    id: 'warehouse',
-    code: '02',
-    title: 'WAREHOUSE NETWORK',
-    description:
-      'Regional hub load balancing, capacity rings, and warehouse outage recovery.',
-    accentVar: 'var(--accent-warehouse)',
-    spotlightColor: '#22B8A5',
-    target: { domain: 'warehouse', section: 'warehouse' },
+    role: 'employee',
+    badge: '02 · DISPATCH & TELEMETRY',
+    title: 'Employee Portal',
+    subtitle: 'Daily fleet coordination, live truck GPS beacons, capacity rings & AI assistant.',
+    cta: 'Enter Employee Portal',
+    glowColor: '#00D8FF',
+    accentHex: '#00D8FF',
+    borderClass: 'hover:border-[#00D8FF]/70',
+    pillClass: 'border-[#00D8FF]/45 bg-[#00D8FF]/12 text-[#00D8FF]',
+    buttonClass:
+      'bg-gradient-to-r from-[#0284C7] to-[#00C878] hover:from-[#0369A1] hover:to-[#059669] text-white shadow-[0_8px_22px_-6px_rgba(0,216,255,0.55)]',
+    icon: UserCheck,
+    highlights: [
+      'Assigned Trucks (T1–T14) & Live GPS Control',
+      'Regional Hub Capacity Rings & SLA Health',
+      'AI Architect Assistant & Incident Handling',
+    ],
   },
   {
-    id: 'scheduling',
-    code: '03',
-    title: 'DOCK SCHEDULE',
-    description:
-      'Conflict-free loading bay timelines and delivery wave coordination.',
-    accentVar: 'var(--accent-bifurcation)',
-    spotlightColor: '#A78BFA',
-    target: { domain: 'scheduling', section: 'scheduling' },
-  },
-  {
-    id: 'dashboard',
-    code: '04',
-    title: 'EMPLOYEE DASHBOARD',
-    description:
-      'Daily shipment CRUD, fleet availability controls, and CSV dataset import/export.',
-    accentVar: 'var(--accent-ground)',
-    spotlightColor: '#36B37E',
-    target: { section: 'overview' },
+    role: 'driver',
+    badge: '03 · CAB & TRIP EXECUTION',
+    title: 'Driver Portal',
+    subtitle: 'Turn-by-turn trip manifest, numbered stops, live GPS beacon & drop status updates.',
+    cta: 'Enter Driver Portal',
+    glowColor: '#FF8C1A',
+    accentHex: '#FF8C1A',
+    borderClass: 'hover:border-[#FF8C1A]/70',
+    pillClass: 'border-[#FF8C1A]/45 bg-[#FF8C1A]/15 text-[#FF8C1A]',
+    buttonClass:
+      'bg-gradient-to-r from-[#FF8C1A] to-[#1E6BFF] hover:from-[#EA580C] hover:to-[#1D4ED8] text-white shadow-[0_8px_22px_-6px_rgba(255,140,26,0.55)]',
+    icon: Navigation,
+    highlights: [
+      'Assigned Route Stops (#1, #2, #3...) & Time Windows',
+      'Simulated GPS Telemetry Sharing Toggle',
+      'One-Tap On Route / Loading / Delivered Updates',
+    ],
   },
 ];
 
-function MiniSchematic({ id }: { id: HeroCardId }) {
-  if (id === 'routing') {
-    return (
-      <svg viewBox="0 0 180 56" className="w-full h-13" aria-hidden="true">
-        <path
-          d="M90,28 L34,13 L24,39 L58,48 L90,28 M90,28 L138,11 L156,33 L124,48 L90,28"
-          fill="none"
-          stroke="var(--accent-quantum)"
-          strokeWidth="1.6"
-          strokeOpacity="0.9"
-        />
-        <path
-          d="M90,28 L50,10 L68,45 L28,24 L90,28"
-          fill="none"
-          stroke="var(--accent-classical)"
-          strokeWidth="1"
-          strokeDasharray="3 3"
-          strokeOpacity="0.6"
-        />
-        {[
-          [34, 13],
-          [24, 39],
-          [58, 48],
-          [138, 11],
-          [156, 33],
-          [124, 48],
-        ].map(([cx, cy], idx) => (
-          <circle
-            key={idx}
-            cx={cx}
-            cy={cy}
-            r="2.6"
-            fill="var(--bg-surface)"
-            stroke="var(--ink-primary)"
-            strokeWidth="1.25"
-          />
-        ))}
-        <path
-          d="M84,33 L84,25 L90,20.5 L96,25 L96,33 Z"
-          fill="var(--bg-surface)"
-          stroke="var(--accent-warehouse)"
-          strokeWidth="1.5"
-        />
-        <rect x="115" y="11" width="10" height="6.5" rx="1.5" fill="var(--accent-ground)" />
-      </svg>
-    );
-  }
-
-  if (id === 'warehouse') {
-    return (
-      <svg viewBox="0 0 180 56" className="w-full h-13" aria-hidden="true">
-        {[
-          { cx: 46, cy: 26, color: 'var(--accent-warehouse)' },
-          { cx: 92, cy: 36, color: 'var(--accent-quantum)' },
-          { cx: 138, cy: 23, color: 'var(--accent-warehouse)' },
-        ].map((hub, idx) => (
-          <g key={idx}>
-            <line
-              x1={hub.cx}
-              y1={hub.cy}
-              x2={hub.cx - 18}
-              y2={hub.cy + 12}
-              stroke={hub.color}
-              strokeOpacity="0.45"
-              strokeWidth="1.1"
-            />
-            <line
-              x1={hub.cx}
-              y1={hub.cy}
-              x2={hub.cx + 18}
-              y2={hub.cy + 10}
-              stroke={hub.color}
-              strokeOpacity="0.45"
-              strokeWidth="1.1"
-            />
-            <circle
-              cx={hub.cx}
-              cy={hub.cy}
-              r="11.5"
-              fill="none"
-              stroke={hub.color}
-              strokeOpacity="0.38"
-              strokeWidth="1.5"
-            />
-            <path
-              d={`M${hub.cx - 6.5},${hub.cy + 4.5} L${hub.cx - 6.5},${hub.cy - 2} L${hub.cx},${hub.cy - 6.5} L${hub.cx + 6.5},${hub.cy - 2} L${hub.cx + 6.5},${hub.cy + 4.5} Z`}
-              fill="var(--bg-surface)"
-              stroke={hub.color}
-              strokeWidth="1.4"
-            />
-          </g>
-        ))}
-      </svg>
-    );
-  }
-
-  if (id === 'scheduling') {
-    return (
-      <svg viewBox="0 0 180 56" className="w-full h-13" aria-hidden="true">
-        {[12, 24, 36, 48].map((y, idx) => (
-          <g key={y}>
-            <line
-              x1="16"
-              y1={y}
-              x2="164"
-              y2={y}
-              stroke="var(--border-hairline)"
-              strokeWidth="1"
-            />
-            <rect
-              x={22 + idx * 14}
-              y={y - 4.5}
-              width={36}
-              height="9"
-              rx="2"
-              fill="var(--accent-bifurcation)"
-              fillOpacity="0.22"
-              stroke="var(--accent-bifurcation)"
-              strokeWidth="1.2"
-            />
-            <rect
-              x={82 + ((idx * 17) % 30)}
-              y={y - 4.5}
-              width={40}
-              height="9"
-              rx="2"
-              fill="var(--accent-quantum)"
-              fillOpacity="0.22"
-              stroke="var(--accent-quantum)"
-              strokeWidth="1.2"
-            />
-          </g>
-        ))}
-      </svg>
-    );
-  }
-
-  return (
-    <svg viewBox="0 0 180 56" className="w-full h-13" aria-hidden="true">
-      <rect
-        x="16"
-        y="7"
-        width="148"
-        height="42"
-        rx="4"
-        fill="var(--bg-surface)"
-        stroke="var(--border-hairline)"
-        strokeWidth="1"
-      />
-      <rect x="22" y="13" width="38" height="7.5" rx="2" fill="var(--accent-ground)" fillOpacity="0.26" />
-      <rect x="66" y="13" width="44" height="7.5" rx="2" fill="var(--accent-quantum)" fillOpacity="0.24" />
-      <rect x="116" y="13" width="42" height="7.5" rx="2" fill="var(--accent-warehouse)" fillOpacity="0.24" />
-      {[27, 35, 43].map((y, i) => (
-        <g key={y}>
-          <line x1="22" y1={y} x2="158" y2={y} stroke="var(--border-hairline)" strokeWidth="0.9" />
-          <circle cx="26" cy={y - 2.2} r="1.6" fill={i === 1 ? 'var(--accent-warning)' : 'var(--accent-ground)'} />
-        </g>
-      ))}
-    </svg>
-  );
-}
-
 export function AnnealHero() {
-  const { theme, isDark, setTheme } = useTheme();
-  const enterSimulator = useSimulationStore((s) => s.enterSimulator);
+  const {
+    enterPortal,
+    enterSimulator,
+    navHistory,
+    goBack,
+    fleet,
+    truckLocations,
+    scenario,
+    lastRoutingSummary,
+    lastSchedulingSummary,
+  } = useSimulationStore();
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
+
+  const [snapshot, setSnapshot] = useState<WorkerSnapshot | null>(() =>
+    annealWorkerClient.getLatestSnapshot()
+  );
+
+  useEffect(() => {
+    return annealWorkerClient.subscribe((s) => setSnapshot(s));
+  }, []);
+
+  const nodes = snapshot?.graph?.nodes ?? [];
+  const totalDeliveries = Math.max(35, nodes.length - 1);
+  const activeTruckCount = fleet.filter((v) => v.status === 'active').length;
+  const totalTruckCount = fleet.length;
+
+  const locValues = Object.values(truckLocations);
+  const onRouteCount = locValues.filter((t) => t.status === 'En Route').length;
+  const loadingCount = locValues.filter((t) => t.status === 'Loading').length;
+  const delayedCount = locValues.filter((t) => t.status === 'Delayed').length;
+
+  const qDist =
+    lastRoutingSummary?.quantumDistanceKm ??
+    (snapshot?.quantumSolution.kind === 'routing'
+      ? snapshot.quantumSolution.totalDistanceKm
+      : 5434.0);
+  const avgDistKm = activeTruckCount > 0 ? qDist / activeTruckCount : qDist;
+
+  const onTimePct =
+    lastSchedulingSummary?.onTimeRatePct ??
+    (snapshot?.quantumSolution.kind === 'scheduling'
+      ? snapshot.quantumSolution.onTimeRatePct
+      : 100);
 
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden overflow-y-auto bg-[var(--bg-canvas)] text-[var(--ink-primary)] flex flex-col">
-      {/* Ambient Interactive DotGrid Background */}
-      <div className="pointer-events-none fixed inset-0 z-0">
+    <div className="nexus-midnight-bg relative min-h-[100dvh] w-full overflow-x-hidden flex flex-col text-[var(--ink-primary)] select-none">
+      {/* Subtle Ambient Particle Field */}
+      <div className="pointer-events-none fixed inset-0 z-0" aria-hidden="true">
         <DotGrid
-          dotSize={3.2}
-          gap={28}
-          baseColor={isDark ? '#1E293B' : '#CFD6E0'}
-          activeColor="#2563EB"
-          proximity={120}
-          strength={0.18}
-          glow={isDark ? 0.35 : 0.12}
-          opacity={isDark ? 0.32 : 0.25}
+          dotSize={2}
+          gap={34}
+          baseColor={isDark ? '#1E3A8A' : '#CBD5E1'}
+          activeColor={isDark ? '#00D8FF' : '#2563EB'}
+          proximity={110}
+          opacity={isDark ? 0.28 : 0.24}
           fade={0.35}
           mouseInteraction
           clickShock={false}
         />
       </div>
 
-      {/* Dimensional 3D Perspective Logistics Grid & Subtle Route-Node Glow Backdrop */}
-      <div
-        className="pointer-events-none fixed inset-x-0 bottom-0 h-[62vh] z-0 overflow-hidden opacity-50"
-        aria-hidden="true"
-      >
-        <div
-          className="w-full h-full mx-auto max-w-6xl"
-          style={{
-            transform: 'perspective(920px) rotateX(60deg) translateY(15%)',
-            transformOrigin: 'center bottom',
-          }}
-        >
-          <svg viewBox="0 0 800 400" className="w-full h-full">
-            <defs>
-              <linearGradient id="meshFade" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={isDark ? '#3984F6' : '#2563EB'} stopOpacity="0.02" />
-                <stop offset="50%" stopColor={isDark ? '#3984F6' : '#2563EB'} stopOpacity="0.24" />
-                <stop offset="100%" stopColor={isDark ? '#36B37E' : '#16A34A'} stopOpacity="0.08" />
-              </linearGradient>
-              <radialGradient id="routeNodeGlow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor={isDark ? '#3984F6' : '#2563EB'} stopOpacity="0.45" />
-                <stop offset="100%" stopColor={isDark ? '#3984F6' : '#2563EB'} stopOpacity="0" />
-              </radialGradient>
-            </defs>
+      {/* Top Glass Header Bar */}
+      <header className="nexus-glass-panel relative z-20 h-[56px] px-4 sm:px-7 border-b flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          {navHistory.length > 0 && (
+            <button
+              type="button"
+              onClick={goBack}
+              className="inline-flex items-center gap-1.5 h-8 rounded-lg border border-[#00D8FF]/45 bg-[#1E6BFF]/15 px-2.5 font-mono text-[11px] font-semibold text-[#00D8FF] shadow-[0_0_12px_rgba(0,216,255,0.25)] hover:bg-[#1E6BFF]/25 transition-all cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Back</span>
+            </button>
+          )}
 
-            {Array.from({ length: 13 }).map((_, idx) => {
-              const y = 30 + idx * 28;
-              const dip1 = Math.sin((idx / 12) * Math.PI) * 32;
-              const dip2 = Math.sin(((idx + 2) / 12) * Math.PI) * 50;
-              return (
-                <path
-                  key={`h-${idx}`}
-                  d={`M 20 ${y} Q 220 ${y - dip1}, 400 ${y + 8} T 780 ${y - dip2}`}
-                  fill="none"
-                  stroke="url(#meshFade)"
-                  strokeWidth="1.2"
-                />
-              );
-            })}
-
-            {Array.from({ length: 15 }).map((_, idx) => {
-              const x = 40 + idx * 52;
-              return (
-                <line
-                  key={`v-${idx}`}
-                  x1={x}
-                  y1="20"
-                  x2={x}
-                  y2="380"
-                  stroke={isDark ? 'rgba(57,132,246,0.12)' : 'rgba(37,99,235,0.10)'}
-                  strokeWidth="1"
-                />
-              );
-            })}
-
-            {/* Subtle Animated Route-Node Glows along 3D Grid */}
-            {[
-              { cx: 196, cy: 170, dur: '4.2s', color: isDark ? '#3984F6' : '#2563EB' },
-              { cx: 404, cy: 226, dur: '5.1s', color: isDark ? '#22B8A5' : '#0D9488' },
-              { cx: 612, cy: 184, dur: '4.7s', color: isDark ? '#36B37E' : '#16A34A' },
-            ].map((node, idx) => (
-              <g key={idx}>
-                <circle cx={node.cx} cy={node.cy} r="28" fill="url(#routeNodeGlow)" opacity="0.55">
-                  <animate
-                    attributeName="r"
-                    values="20;32;20"
-                    dur={node.dur}
-                    repeatCount="indefinite"
-                  />
-                  <animate
-                    attributeName="opacity"
-                    values="0.3;0.65;0.3"
-                    dur={node.dur}
-                    repeatCount="indefinite"
-                  />
-                </circle>
-                <circle cx={node.cx} cy={node.cy} r="3.5" fill={node.color} opacity="0.85" />
-              </g>
-            ))}
-          </svg>
-        </div>
-      </div>
-
-      {/* Top Navigation Bar */}
-      <header className="relative z-10 h-[52px] px-4 sm:px-8 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/88 backdrop-blur-md flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-2.5">
-          <svg
-            width="22"
-            height="22"
-            viewBox="0 0 20 20"
-            fill="none"
-            aria-hidden="true"
-            className="shrink-0"
-          >
-            <rect
-              x="1.5"
-              y="1.5"
-              width="17"
-              height="17"
-              rx="3"
-              stroke="var(--ink-primary)"
-              strokeWidth="1.25"
-            />
-            <line x1="6.5" y1="1.5" x2="6.5" y2="18.5" stroke="var(--border-hairline)" strokeWidth="1" />
-            <line x1="13.5" y1="1.5" x2="13.5" y2="18.5" stroke="var(--border-hairline)" strokeWidth="1" />
-            <line x1="1.5" y1="6.5" x2="18.5" y2="6.5" stroke="var(--border-hairline)" strokeWidth="1" />
-            <line x1="1.5" y1="13.5" x2="18.5" y2="13.5" stroke="var(--border-hairline)" strokeWidth="1" />
-            <circle cx="6.5" cy="6.5" r="1.9" fill="var(--accent-quantum)" />
-            <circle cx="13.5" cy="13.5" r="1.9" fill="var(--accent-ground)" />
-            <line x1="6.5" y1="6.5" x2="13.5" y2="13.5" stroke="var(--ink-primary)" strokeWidth="1.25" />
-          </svg>
-          <span className="font-display font-bold text-[16px] tracking-[-0.03em]">
-            NEXUS
-          </span>
-          <span className="hidden sm:inline-flex items-center rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--ink-secondary)]">
-            LOGISTICS OPERATIONS SUITE
-          </span>
+          {/* Neon Cyan/Blue NEXUS Emblem */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="h-8 w-8 rounded-lg border border-[#00D8FF]/45 bg-gradient-to-br from-[#0B2C7A] to-[#1E6BFF]/60 flex items-center justify-center shadow-[0_0_16px_rgba(0,216,255,0.35)] shrink-0">
+              <Cpu className="h-4 w-4 text-[#00D8FF]" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="font-display font-bold text-[16px] tracking-[-0.03em] text-[var(--ink-primary)]">
+                  NEXUS
+                </span>
+                <span className="hidden md:inline-flex items-center rounded-full border border-[#00D8FF]/35 bg-[#00D8FF]/10 px-2 py-0.5 font-mono text-[9.5px] font-semibold text-[#00D8FF]">
+                  VIZAG-AP HUB
+                </span>
+              </div>
+              <div className="hidden sm:block font-mono text-[10px] text-[var(--ink-secondary)] truncate">
+                Welcome back, Darshan! · {scenario.region}
+              </div>
+            </div>
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <SwitchButton
-            size="sm"
-            showLabel
-            reveal={false}
-            theme={theme}
-            onThemeChange={setTheme}
-            className="border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)] hover:bg-[var(--bg-recessed)] dark:border-[var(--border-hairline)] dark:bg-[var(--bg-surface)] dark:text-[var(--ink-primary)] dark:hover:bg-[var(--bg-recessed)] font-mono text-[11px]"
-          />
+          <HeaderStatusCluster />
           <button
             type="button"
-            onClick={() => enterSimulator({ section: 'overview' })}
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-[11px] font-medium text-[var(--ink-primary)] hover:border-[var(--accent-ground)] transition-colors cursor-pointer"
+            onClick={() => enterPortal('admin', { domain: 'routing', section: 'routing' })}
+            className="hidden sm:inline-flex items-center gap-1.5 h-8 rounded-lg bg-[#1E6BFF] hover:bg-[#1557D6] px-3 font-mono text-[11px] font-semibold text-white shadow-[0_4px_14px_rgba(30,107,255,0.45)] transition-colors cursor-pointer"
           >
-            <LayoutDashboard className="h-3.5 w-3.5 text-[var(--accent-ground)]" />
-            <span>EMPLOYEE DASHBOARD</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => enterSimulator({ domain: 'routing', section: 'routing' })}
-            className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-[11px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:border-[var(--ink-muted)] transition-colors cursor-pointer"
-          >
-            <span>ROUTE PLANNER</span>
-            <ArrowRight className="h-3.5 w-3.5" />
+            <RoutePathIcon className="h-3.5 w-3.5 text-white" />
+            <span>01 Route Planner</span>
           </button>
         </div>
       </header>
 
-      {/* Centerpiece Hero Composition */}
-      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 sm:px-8 py-6 max-w-6xl w-full mx-auto">
+      {/* Main 3-Role Dashboard Hub Content */}
+      <main className="relative z-10 flex-1 w-full max-w-7xl mx-auto px-4 sm:px-8 py-5 flex flex-col justify-center gap-5">
+        {/* Welcome Banner + Quick Actions */}
         <motion.div
-          initial={{ opacity: 0, y: 12 }}
+          initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-          className="flex flex-col items-center text-center max-w-3xl"
+          transition={{ duration: 0.35 }}
+          className="flex flex-col lg:flex-row lg:items-end justify-between gap-4"
         >
-          {/* 1. Top Pill Badge */}
-          <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 px-3.5 py-1 shadow-xs mb-4">
-            <span className="inline-flex rounded-full h-2 w-2 bg-[var(--accent-ground)]" />
-            <span className="font-mono text-[10px] sm:text-[11px] font-semibold tracking-[0.05em] text-[var(--ink-secondary)]">
-              REAL-TIME FLEET, WAREHOUSE &amp; DOCK OPTIMIZATION
-            </span>
+          <div className="space-y-1.5 max-w-3xl">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#00D8FF]/35 bg-[#0B1434]/75 px-3 py-1 font-mono text-[10px] font-semibold tracking-[0.05em] text-[#00D8FF]">
+              <span className="h-2 w-2 rounded-full bg-[#00E58F] shadow-[0_0_8px_#00E58F]" />
+              <span>UNIFIED 3-ROLE LOGISTICS CONTROL TOWER · QUANTUM-INSPIRED SOLVER</span>
+            </div>
+            <h1 className="font-display font-bold text-2xl sm:text-4xl tracking-[-0.03em] text-[var(--ink-primary)]">
+              Welcome back, <span className="text-[#00D8FF]">Darshan!</span>{' '}
+              <span className="text-[var(--ink-secondary)] font-semibold text-xl sm:text-2xl">
+                Choose Your Operations Portal.
+              </span>
+            </h1>
+            <p className="text-[13px] sm:text-[14px] text-[var(--ink-secondary)]">
+              Coordinate multi-stop routes, Visakhapatnam &amp; AP regional hubs, 24h dock waves, and live truck GPS across Admin, Employee, and Driver views.
+            </p>
           </div>
 
-          {/* 2. Enterprise Dispatch Headline */}
-          <h1 className="font-display font-bold text-[34px] sm:text-[48px] lg:text-[56px] leading-[1.05] tracking-[-0.035em] text-[var(--ink-primary)]">
-            <BlurText
-              text="Plan Faster Routes."
-              delay={55}
-              animateBy="words"
-              direction="bottom"
-              trigger="load"
-              className="justify-center"
-            />
-            <BlurText
-              text="Cut Fleet Fuel Costs."
-              delay={65}
-              animateBy="words"
-              direction="bottom"
-              trigger="load"
-              className="justify-center text-[var(--accent-quantum)]"
-            />
-          </h1>
-
-          {/* 3. Concise Subtitle */}
-          <p className="mt-4 max-w-2xl text-[14px] sm:text-[16px] leading-relaxed text-[var(--ink-secondary)] font-normal">
-            Optimize multi-stop delivery routes, balance regional warehouse capacity, and prevent loading dock bottlenecks in seconds.
-          </p>
-
-          {/* 4. Two Balanced CTA Buttons */}
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3.5">
-            <motion.button
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
               type="button"
-              whileHover={{ y: -1 }}
-              whileTap={{ scale: 0.98 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-              onClick={() => enterSimulator({ domain: 'routing', section: 'routing' })}
-              className="inline-flex h-10 items-center gap-2 px-5 rounded-[7px] bg-[#2563EB] hover:bg-[#1D4ED8] focus-visible:bg-[#1D4ED8] text-[#FFFFFF] hover:text-[#FFFFFF] font-mono text-[12px] font-semibold tracking-[0.04em] shadow-[0_6px_18px_-6px_rgba(37,99,235,0.65),inset_0_1px_0_rgba(255,255,255,0.2)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA]"
-            >
-              <RoutePathIcon className="h-4 w-4 text-[#FFFFFF]" />
-              <span>OPEN ROUTE PLANNER</span>
-            </motion.button>
-
-            <motion.button
-              type="button"
-              whileHover={{ y: -1 }}
-              whileTap={{ scale: 0.98 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
               onClick={() => enterSimulator({ autoChaosDemo: true })}
-              className="inline-flex h-10 items-center gap-2 rounded-[7px] border border-[var(--accent-classical)]/55 bg-[var(--bg-surface)] px-4 font-mono text-[12px] font-semibold tracking-[0.04em] text-[var(--accent-classical)] hover:bg-[var(--accent-classical)]/10 transition-colors cursor-pointer shadow-xs"
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#FF8C1A]/55 bg-[#FF8C1A]/12 px-3.5 font-mono text-[11px] font-semibold text-[#FF8C1A] hover:bg-[#FF8C1A]/20 transition-colors cursor-pointer"
             >
-              <DisruptionIcon className="h-4 w-4" />
-              <span>SIMULATE ROAD DISRUPTION</span>
-            </motion.button>
+              <span>Simulate Road Disruption</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
           </div>
         </motion.div>
 
-        {/* 4 Interactive 3D-Elevated Module Cards */}
-        <div className="mt-9 w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          {MODULE_CARDS.map((card, idx) => (
-            <motion.div
-              key={card.id}
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              whileHover={{ y: -4 }}
-              transition={{
-                duration: 0.34,
-                delay: 0.1 + idx * 0.055,
-                ease: [0.22, 1, 0.36, 1],
-              }}
-              className="h-full"
-            >
-              <SpotlightCard
-                theme={isDark ? 'dark' : 'light'}
-                spotlightColor={card.spotlightColor}
-                intensity={isDark ? 0.18 : 0.12}
-                borderGlow={0.7}
-                onClick={() => enterSimulator(card.target)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    enterSimulator(card.target);
-                  }
-                }}
-                className={cn(
-                  'group h-full rounded-xl p-4 cursor-pointer border border-[var(--border-hairline)] [background-color:var(--bg-surface)] flex flex-col justify-between transition-shadow duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-quantum)]',
-                  isDark
-                    ? 'shadow-[0_4px_12px_-4px_rgba(2,6,23,0.45),0_18px_36px_-16px_rgba(2,6,23,0.72),inset_0_1px_0_rgba(255,255,255,0.14)] hover:shadow-[0_8px_20px_-6px_rgba(2,6,23,0.55),0_24px_42px_-16px_rgba(2,6,23,0.85),inset_0_1px_0_rgba(255,255,255,0.2)]'
-                    : 'shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08),0_16px_32px_-16px_rgba(15,23,42,0.16),inset_0_1px_0_rgba(255,255,255,0.95)] hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12),0_22px_38px_-14px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,1)]'
-                )}
-                style={{
-                  '--spotlight-card-surface': 'var(--bg-surface)',
-                  '--spotlight-card-border': 'var(--border-hairline)',
-                } as React.CSSProperties}
+        {/* Live 4-Card Gradient KPI Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="nexus-kpi-trucks rounded-xl p-3.5 flex items-center justify-between gap-3">
+            <div>
+              <div className="font-mono text-[10px] uppercase tracking-[0.05em] text-[#BAE6FD]">
+                Total Trucks
+              </div>
+              <div className="font-tabular text-2xl font-bold text-white mt-0.5">
+                {activeTruckCount}/{totalTruckCount}
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[9.5px]">
+                <span className="text-[#00E58F]">On Route {onRouteCount}</span>
+                <span className="text-[#C4B5FD]">Load {loadingCount}</span>
+                <span className="text-[#FF8C1A]">Del {delayedCount}</span>
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
+              <Truck className="h-5 w-5 text-[#60A5FA]" />
+            </div>
+          </div>
+
+          <div className="nexus-kpi-deliveries rounded-xl p-3.5 flex items-center justify-between gap-3">
+            <div>
+              <div className="font-mono text-[10px] uppercase tracking-[0.05em] text-[#DDD6FE]">
+                Total Deliveries
+              </div>
+              <div className="font-tabular text-2xl font-bold text-white mt-0.5">
+                {totalDeliveries} Stops
+              </div>
+              <div className="mt-1 font-mono text-[9.5px] text-[#E9D5FF]">
+                Kaggle AP Dataset (KG-001..{String(totalDeliveries).padStart(3, '0')})
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
+              <WarehouseIcon className="h-5 w-5 text-[#C4B5FD]" />
+            </div>
+          </div>
+
+          <div className="nexus-kpi-distance rounded-xl p-3.5 flex items-center justify-between gap-3">
+            <div>
+              <div className="font-mono text-[10px] uppercase tracking-[0.05em] text-[#BAE6FD]">
+                Avg Distance / Truck
+              </div>
+              <div className="font-tabular text-2xl font-bold text-white mt-0.5">
+                {avgDistKm.toFixed(1)} km
+              </div>
+              <div className="mt-1 font-mono text-[9.5px] text-[#00D8FF]">
+                Total Optimized: {qDist.toFixed(0)} km
+              </div>
+            </div>
+            <div className="h-10 w-10 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
+              <Route className="h-5 w-5 text-[#00D8FF]" />
+            </div>
+          </div>
+
+          <div className="nexus-kpi-ontime rounded-xl p-3.5 flex items-center justify-between gap-3">
+            <div>
+              <div className="font-mono text-[10px] uppercase tracking-[0.05em] text-[#A7F3D0]">
+                On-Time Delivery
+              </div>
+              <div className="font-tabular text-2xl font-bold text-white mt-0.5">
+                {onTimePct.toFixed(1)}%
+              </div>
+              <div className="mt-1 font-mono text-[9.5px] text-[#00E58F]">
+                Dock Conflicts: {lastSchedulingSummary?.dockConflicts ?? 0}
+              </div>
+            </div>
+            {/* Emerald Ring */}
+            <svg width="42" height="42" viewBox="0 0 42 42" className="shrink-0" aria-hidden="true">
+              <circle cx="21" cy="21" r="16" fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="4" />
+              <circle
+                cx="21"
+                cy="21"
+                r="16"
+                fill="none"
+                stroke="#00E58F"
+                strokeWidth="4"
+                strokeDasharray={`${Math.max(8, Math.round((onTimePct / 100) * 100.5))} 100.5`}
+                strokeLinecap="round"
+                transform="rotate(-90 21 21)"
+              />
+            </svg>
+          </div>
+        </div>
+
+        {/* 3 Large Elevated 3D Role Portal Cards */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {PORTAL_CARDS.map((card, idx) => {
+            const Icon = card.icon;
+            return (
+              <motion.div
+                key={card.role}
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.36, delay: 0.06 + idx * 0.06 }}
+                className="h-full"
               >
-                <div>
-                  <div className="flex items-center justify-between mb-2.5">
-                    <div className="flex items-center gap-2 min-w-0">
+                <SpotlightCard
+                  theme={isDark ? 'dark' : 'light'}
+                  spotlightColor={card.glowColor}
+                  intensity={isDark ? 0.22 : 0.12}
+                  borderGlow={0.85}
+                  className={cn(
+                    'nexus-glass-card-3d h-full rounded-2xl p-5 flex flex-col justify-between gap-4 border',
+                    card.borderClass
+                  )}
+                  style={{
+                    '--spotlight-card-surface': 'var(--bg-surface)',
+                    '--spotlight-card-border': 'var(--border-hairline)',
+                  } as React.CSSProperties}
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
                       <span
-                        className="font-tabular text-[11px] font-semibold px-1.5 py-0.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-recessed)] shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                        style={{ color: card.accentVar }}
+                        className={cn(
+                          'inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-[0.04em]',
+                          card.pillClass
+                        )}
                       >
-                        {card.code}
+                        {card.badge}
                       </span>
-                      <span className="font-mono text-[11px] font-semibold tracking-[0.03em] text-[var(--ink-primary)] truncate">
-                        {card.title}
-                      </span>
+                      <div
+                        className="h-9 w-9 rounded-xl border border-white/15 bg-white/5 flex items-center justify-center shrink-0"
+                        style={{ boxShadow: `0 0 18px -4px ${card.accentHex}` }}
+                      >
+                        <Icon className="h-4.5 w-4.5 text-[var(--ink-primary)]" />
+                      </div>
                     </div>
-                    <ArrowRight className="h-3.5 w-3.5 text-[var(--ink-muted)] group-hover:text-[var(--ink-primary)] group-hover:translate-x-0.5 transition-all shrink-0" />
+
+                    <div>
+                      <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
+                        {card.title}
+                      </h2>
+                      <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--ink-secondary)]">
+                        {card.subtitle}
+                      </p>
+                    </div>
+
+                    <ul className="space-y-1.5 pt-1 border-t border-[var(--border-hairline)]">
+                      {card.highlights.map((h) => (
+                        <li
+                          key={h}
+                          className="flex items-center gap-2 font-mono text-[11px] text-[var(--ink-secondary)]"
+                        >
+                          <span
+                            className="h-1.5 w-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: card.accentHex }}
+                          />
+                          <span className="truncate">{h}</span>
+                        </li>
+                      ))}
+                    </ul>
+
+                    {card.role === 'admin' && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => enterPortal('admin', { domain: 'routing', section: 'routing' })}
+                          className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2 py-1 font-mono text-[10px] text-[#60A5FA] hover:border-[#1E6BFF] cursor-pointer"
+                        >
+                          <RoutePathIcon className="h-3 w-3" />
+                          01 Route
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => enterPortal('admin', { domain: 'warehouse', section: 'warehouse' })}
+                          className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2 py-1 font-mono text-[10px] text-[#00D8FF] hover:border-[#00D8FF] cursor-pointer"
+                        >
+                          <WarehouseIcon className="h-3 w-3" />
+                          02 Hubs
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => enterPortal('admin', { domain: 'scheduling', section: 'scheduling' })}
+                          className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-recessed)] px-2 py-1 font-mono text-[10px] text-[#A78BFA] hover:border-[#7C3AED] cursor-pointer"
+                        >
+                          <DockDoorIcon className="h-3 w-3" />
+                          03 Docks
+                        </button>
+                      </div>
+                    )}
                   </div>
 
-                  <div className="my-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/80 p-2 shadow-[inset_0_1px_3px_rgba(0,0,0,0.16)]">
-                    <MiniSchematic id={card.id} />
-                  </div>
-                </div>
-
-                <p className="mt-2.5 text-[12px] leading-snug text-[var(--ink-secondary)]">
-                  {card.description}
-                </p>
-              </SpotlightCard>
-            </motion.div>
-          ))}
+                  <button
+                    type="button"
+                    onClick={() => enterPortal(card.role)}
+                    className={cn(
+                      'w-full h-10 rounded-xl font-mono text-[11.5px] font-semibold tracking-[0.03em] inline-flex items-center justify-center gap-2 transition-all cursor-pointer',
+                      card.buttonClass
+                    )}
+                  >
+                    <span>{card.cta}</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </SpotlightCard>
+              </motion.div>
+            );
+          })}
         </div>
       </main>
     </div>
