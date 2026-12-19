@@ -200,3 +200,57 @@
   border: 1px solid rgba(0, 229, 143, 0.38);
   box-shadow: 0 14px 28px -14px rgba(0, 229, 143, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
+
+@keyframes nexusGridDrift {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 0 46px;
+  }
+}
+
+@keyframes nexusEnergyPulse {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+.nexus-3d-grid-floor {
+  animation: nexusGridDrift 4s linear infinite;
+}
+
+.nexus-energy-connector {
+  background: linear-gradient(
+    90deg,
+    rgba(30, 107, 255, 0.2),
+    rgba(0, 216, 255, 0.95),
+    rgba(124, 58, 237, 0.9),
+    rgba(0, 229, 143, 0.9),
+    rgba(30, 107, 255, 0.2)
+  );
+  background-size: 200% 100%;
+  animation: nexusEnergyPulse 3.6s linear infinite;
+}
+
+.nexus-solver-trio-card {
+  transform-style: preserve-3d;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease, border-color 0.28s ease;
+}
+
+.nexus-solver-trio-card:hover {
+  transform: perspective(1000px) rotateX(4deg) translateY(-6px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nexus-3d-grid-floor,
+  .nexus-energy-connector {
+    animation: none;
+  }
+  .nexus-solver-trio-card:hover {
+    transform: none;
+  }
+}
