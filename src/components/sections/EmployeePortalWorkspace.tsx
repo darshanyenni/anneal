@@ -6,7 +6,6 @@ import {
   CalendarClock,
   CheckCircle2,
   MapPin,
-  Navigation,
   Route,
   Settings,
   ShieldAlert,
@@ -15,11 +14,12 @@ import {
   User,
   Wrench,
 } from 'lucide-react';
-import { RouteLeafletMap } from '@/components/map/RouteLeafletMap';
 import { ActiveTrucksStrip } from '@/components/sections/ActiveTrucksStrip';
+import { EmployeeDeliveriesView } from '@/components/sections/EmployeeDeliveriesView';
+import { EmployeeLiveGpsPanel } from '@/components/sections/EmployeeLiveGpsPanel';
 import { EmployeeTruckCard } from '@/components/sections/EmployeeTruckCard';
 import { LiveTruckLocationCard } from '@/components/sections/LiveTruckLocationCard';
-import { ShipmentsManagementView } from '@/components/sections/ShipmentsManagementView';
+import { OperationsCommandSections } from '@/components/sections/OperationsCommandSections';
 import { Button } from '@/components/ui/button';
 import { annealWorkerClient } from '@/engine/workerClient';
 import {
@@ -55,7 +55,6 @@ export function EmployeePortalWorkspace() {
     resolveIncident,
     disruptions,
     openTruckDrawer,
-    trackTruckLive,
     setActiveSection,
     setAiAssistantOpen,
     setComparisonMode,
@@ -181,14 +180,14 @@ export function EmployeePortalWorkspace() {
   });
 
   if (employeeTab === 'deliveries') {
-    return <ShipmentsManagementView />;
+    return <EmployeeDeliveriesView />;
   }
 
   if (employeeTab === 'live-tracking') {
     return (
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
-        <div className="flex-1 min-h-[320px] relative">
-          <RouteLeafletMap />
+        <div className="flex-1 min-h-0 flex flex-col p-3 overflow-hidden">
+          <EmployeeLiveGpsPanel />
         </div>
         <div className="w-full lg:w-[360px] shrink-0 border-t lg:border-t-0 lg:border-l border-[var(--border-hairline)] overflow-y-auto p-3.5 space-y-3 nexus-glass-panel">
           <div className="font-mono text-[11px] font-semibold uppercase text-[#00D8FF]">
@@ -516,8 +515,6 @@ export function EmployeePortalWorkspace() {
   }
 
   // Default: 'overview' (and 'analytics' focuses the analytics & smart tools view cleanly)
-  const previewTruck = getTruckCardProps(0);
-
   return (
     <div className="flex-1 overflow-y-auto p-4 md:p-5 space-y-5">
       {/* 1. Top 4 Glowing KPI Cards */}
@@ -583,59 +580,14 @@ export function EmployeePortalWorkspace() {
         </div>
       </div>
 
-      {/* 2. Embedded Live Tracking Map Card + Floating Active Truck Tooltip */}
-      <div className="nexus-glass-panel rounded-xl border overflow-hidden">
-        <div className="px-4 py-2.5 border-b border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 font-mono text-[11px] font-semibold text-[var(--ink-primary)]">
-            <Navigation className="h-3.5 w-3.5 text-[#00D8FF]" />
-            <span>LIVE TRACKING CORRIDOR (SIMULATED TELEMETRY)</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setEmployeeTab('live-tracking')}
-            className="inline-flex items-center gap-1 font-mono text-[10.5px] text-[#00D8FF] hover:underline cursor-pointer"
-          >
-            <span>Expand Map</span>
-            <ArrowRight className="h-3 w-3" />
-          </button>
-        </div>
+      {/* 2. 5 Structured Operations Headings */}
+      <OperationsCommandSections snapshot={snapshot} />
 
-        <div className="relative h-[260px] w-full">
-          <RouteLeafletMap />
-
-          {/* Floating Active Truck Tooltip Overlay */}
-          <div className="absolute bottom-3 left-3 z-[460] nexus-glass-panel rounded-xl border border-[#00D8FF]/45 p-3 shadow-2xl max-w-[300px] space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-display text-[13px] font-bold text-[var(--ink-primary)]">
-                {previewTruck.truckKey} · {previewTruck.vehicleId}
-              </span>
-              <span className="rounded-full border border-[#00E58F]/45 bg-[#00E58F]/15 px-2 py-0.5 font-mono text-[9px] font-semibold text-[#00E58F]">
-                Simulated GPS
-              </span>
-            </div>
-            <div className="font-mono text-[10.5px] text-[var(--ink-secondary)] truncate">
-              {previewTruck.locationLabel} · Stop #{previewTruck.currentStopIndex + 1} of{' '}
-              {previewTruck.totalStops}
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => trackTruckLive(previewTruck.truckKey)}
-                className="h-7 rounded-lg bg-[#1E6BFF] hover:bg-[#1557D6] px-2.5 font-mono text-[10px] font-semibold text-white cursor-pointer"
-              >
-                Track
-              </button>
-              <button
-                type="button"
-                onClick={() => openTruckDrawer(previewTruck.truckKey)}
-                className="h-7 rounded-lg border border-[#00D8FF]/45 bg-[#04081A]/75 px-2.5 font-mono text-[10px] font-semibold text-[#00D8FF] hover:bg-[#1E6BFF]/20 cursor-pointer"
-              >
-                View Details →
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
+      {/* 3. Embedded Live Truck GPS Map + Telemetry Strip */}
+      <EmployeeLiveGpsPanel
+        compact
+        onExpandMap={() => setEmployeeTab('live-tracking')}
+      />
 
       {/* 3. Simple, High-Clarity Assigned Truck Cards (Capacity Ring + Direction Circle + Stop #) */}
       <section className="space-y-3">

@@ -108,7 +108,7 @@ export function TopWorkspaceBar() {
   const portalInfo = PORTAL_META[activePortal];
 
   return (
-    <header className="nexus-glass-panel h-[54px] shrink-0 z-30 border-b px-3 md:px-4 flex items-center justify-between gap-2 select-none">
+    <header className="nexus-glass-panel h-[54px] shrink-0 z-[1100] border-b px-3 md:px-4 flex items-center justify-between gap-2 select-none">
       {/* Left: Persistent Back + Sidebar Toggle + Dashboard Hub + Portal/Module Title */}
       <div className="flex items-center gap-2 min-w-0">
         <button

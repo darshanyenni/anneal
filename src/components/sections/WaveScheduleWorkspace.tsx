@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { Box, ChevronDown, ChevronUp } from 'lucide-react';
 import { BlueprintStage } from '@/components/canvas/BlueprintStage';
 import { ComparisonModeSwitcher } from '@/components/custom/ComparisonModeSwitcher';
 import { DisruptionIcon, DockDoorIcon } from '@/components/icons/LogisticsIcons';
+import { DockSchedule3DStage } from '@/components/sections/DockSchedule3DStage';
 import { annealWorkerClient } from '@/engine/workerClient';
 import { useSimulationStore } from '@/store/useSimulationStore';
 import type { WorkerSnapshot } from '@/types/simulation';
@@ -15,6 +16,7 @@ export function WaveScheduleWorkspace() {
   const [snapshot, setSnapshot] = useState<WorkerSnapshot | null>(() =>
     annealWorkerClient.getLatestSnapshot()
   );
+  const [view3D, setView3D] = useState(true);
 
   useEffect(() => {
     return annealWorkerClient.subscribe((s) => setSnapshot(s));
@@ -75,6 +77,20 @@ export function WaveScheduleWorkspace() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setView3D((v) => !v)}
+            className={cn(
+              'inline-flex items-center gap-1.5 h-7 rounded-md border px-2.5 font-mono text-[10.5px] font-semibold cursor-pointer transition-colors',
+              view3D
+                ? 'border-[#00D8FF] bg-[#00D8FF]/15 text-[#00D8FF]'
+                : 'border-[var(--border-hairline)] bg-[var(--bg-recessed)] text-[var(--ink-secondary)]'
+            )}
+          >
+            <Box className="h-3.5 w-3.5" />
+            <span>{view3D ? '3D Dock Lanes' : '2D Blueprint'}</span>
+          </button>
+
           <ComparisonModeSwitcher />
 
           {comparisonMode === 'quantum' && conflictDelta > 0 && (
@@ -100,7 +116,7 @@ export function WaveScheduleWorkspace() {
 
       {/* Main Unobstructed Dock Gantt & Collapsible Bifurcation Canvas */}
       <div className="flex-1 min-h-0 flex relative overflow-hidden">
-        <BlueprintStage />
+        {view3D ? <DockSchedule3DStage snapshot={snapshot} /> : <BlueprintStage />}
       </div>
     </div>
   );

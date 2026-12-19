@@ -13,6 +13,7 @@ import {
 import { RouteLeafletMap } from '@/components/map/RouteLeafletMap';
 import { ActiveTrucksStrip } from '@/components/sections/ActiveTrucksStrip';
 import { LiveTruckLocationCard } from '@/components/sections/LiveTruckLocationCard';
+import { OperationsCommandSections } from '@/components/sections/OperationsCommandSections';
 import { TabularCounter } from '@/components/custom/TabularCounter';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -311,6 +312,9 @@ export function OperationsOverview() {
             <span>Open Dock Schedule</span>
           </Button>
         </div>
+
+        {/* 5 Structured Operations Headings */}
+        <OperationsCommandSections snapshot={snapshot} />
 
         {/* 4-Card 3D Active Trucks Strip (Click any card -> 3D Truck Details Drawer) */}
         <ActiveTrucksStrip />

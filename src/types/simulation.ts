@@ -293,6 +293,14 @@ export type WorkerCommand =
   | { type: 'REMOVE_DISRUPTION'; payload: { id: string } }
   | { type: 'CLEAR_DISRUPTIONS' }
   | {
+      type: 'APPLY_ROUTE_OVERRIDE';
+      payload: {
+        routes: number[][];
+        totalDistanceKm: number;
+      };
+    }
+  | { type: 'AUTO_RESOLVE_DOCKS' }
+  | {
       type: 'BENCHMARK_POINT';
       payload: {
         domain: OptimizationDomain;

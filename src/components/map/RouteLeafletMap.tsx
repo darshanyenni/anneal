@@ -144,6 +144,7 @@ function SingleRouteMapPane({
     openTruckDrawer,
     focusedTruckId,
     focusedTruckNonce,
+    cameraFollowTruckId,
   } = useSimulationStore();
 
   const iconCache = useMemo(() => new Map<string, L.DivIcon>(), []);
@@ -182,6 +183,7 @@ function SingleRouteMapPane({
     truckLocations,
     simulateLiveMovement,
     openTruckDrawer,
+    cameraFollowTruckId,
   });
   stateRef.current = {
     mode,
@@ -198,6 +200,7 @@ function SingleRouteMapPane({
     truckLocations,
     simulateLiveMovement,
     openTruckDrawer,
+    cameraFollowTruckId,
   };
 
   useEffect(() => {
@@ -675,6 +678,16 @@ function SingleRouteMapPane({
             );
           }
         }
+
+        if (st.cameraFollowTruckId === item.truckKey && mapRef.current) {
+          const center = mapRef.current.getCenter();
+          if (
+            Math.abs(center.lat - nextPos[0]) > 0.002 ||
+            Math.abs(center.lng - nextPos[1]) > 0.002
+          ) {
+            mapRef.current.panTo(nextPos, { animate: false });
+          }
+        }
       }
 
       raf = requestAnimationFrame(stepTrucks);
@@ -714,9 +727,13 @@ function SingleRouteMapPane({
   );
 }
 
-export function RouteLeafletMap() {
+export function RouteLeafletMap({
+  forceSingleQuantum = false,
+}: {
+  forceSingleQuantum?: boolean;
+} = {}) {
   const comparisonMode = useSimulationStore((s) => s.comparisonMode);
-  const viewMode = comparisonMode;
+  const viewMode = forceSingleQuantum ? 'quantum' : comparisonMode;
 
   const classicalRef = useRef<L.Map | null>(null);
   const quantumRef = useRef<L.Map | null>(null);

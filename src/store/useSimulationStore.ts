@@ -218,6 +218,8 @@ interface SimulationStore {
   detailTruckId: string | null;
   focusedTruckId: string | null;
   focusedTruckNonce: number;
+  cameraFollowTruckId: string | null;
+  playbackSpeed: 1 | 2;
   simulateLiveMovement: boolean;
   armedChaosTool: ChaosTool | null;
   disruptions: DisruptionEvent[];
@@ -291,6 +293,8 @@ interface SimulationStore {
     }>
   ) => void;
   setSimulateLiveMovement: (on: boolean) => void;
+  setPlaybackSpeed: (speed: 1 | 2) => void;
+  setCameraFollowTruckId: (truckId: string | null) => void;
   openTruckDrawer: (truckId: string) => void;
   closeTruckDrawer: () => void;
   trackTruckLive: (truckId: string) => void;
@@ -436,13 +440,15 @@ let liveMoveTick = 0;
 let sharedFleetProgress = 0;
 let sharedFleetLastMs = 0;
 let sharedFleetPlaying = false;
+let sharedPlaybackSpeed: 1 | 2 = 1;
 const SHARED_FLEET_SPEED_PER_SEC = 0.085;
 
 export function getSharedFleetProgress(nowMs: number = performance.now()): number {
   if (sharedFleetPlaying) {
     if (sharedFleetLastMs > 0) {
       const dt = Math.min(0.05, Math.max(0, (nowMs - sharedFleetLastMs) / 1000));
-      sharedFleetProgress = (sharedFleetProgress + dt * SHARED_FLEET_SPEED_PER_SEC) % 1;
+      sharedFleetProgress =
+        (sharedFleetProgress + dt * SHARED_FLEET_SPEED_PER_SEC * sharedPlaybackSpeed) % 1;
     }
     sharedFleetLastMs = nowMs;
   } else {
@@ -609,6 +615,8 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   detailTruckId: null,
   focusedTruckId: null,
   focusedTruckNonce: 0,
+  cameraFollowTruckId: null,
+  playbackSpeed: 1,
   simulateLiveMovement: false,
   armedChaosTool: null,
   disruptions: urlHydration?.disruptions ?? [],
@@ -1085,6 +1093,13 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
         },
       };
     }),
+
+  setPlaybackSpeed: (speed) => {
+    sharedPlaybackSpeed = speed;
+    set({ playbackSpeed: speed });
+  },
+
+  setCameraFollowTruckId: (cameraFollowTruckId) => set({ cameraFollowTruckId }),
 
   openTruckDrawer: (truckId) => {
     const idx = Math.max(0, Number(truckId.replace('T', '')) - 1);

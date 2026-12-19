@@ -205,6 +205,7 @@ function initScenario(
   customGraph?: ScenarioGraph | null
 ) {
   stopLoop();
+  const tInit = performance.now();
   epoch = nextEpoch;
   domain = nextDomain;
   scenarioId = nextScenarioId;
@@ -268,6 +269,7 @@ function initScenario(
     trotterSpread = initQ.trotterSpread;
   }
 
+  accumulatedMs = Math.max(1, Math.round(performance.now() - tInit));
   emitSnapshot();
 }
 
@@ -539,6 +541,130 @@ self.onmessage = (e: MessageEvent<WorkerCommand>) => {
       case 'CLEAR_DISRUPTIONS':
         handleDisruptionChange([]);
         break;
+
+      case 'APPLY_ROUTE_OVERRIDE': {
+        if (quantumSolution.kind === 'routing' && graph) {
+          const t0 = performance.now();
+          const cap = quantumSolution.vehicleCapacity ?? 120;
+          const nextRoutes = cmd.payload.routes.map((r) => r.slice());
+          let violations = 0;
+          let totalLoad = 0;
+          let activeVehicles = 0;
+          for (const r of nextRoutes) {
+            if (r.length > 0) activeVehicles += 1;
+            const load = r.reduce((s, nid) => s + (graph!.nodes[nid]?.demand ?? 0), 0);
+            totalLoad += load;
+            if (load > cap) violations += 1;
+          }
+          const denom = Math.max(1, nextRoutes.length * cap);
+          const utilPct = Math.min(100, (totalLoad / denom) * 100);
+          quantumSolution = {
+            ...quantumSolution,
+            routes: nextRoutes,
+            totalDistanceKm: cmd.payload.totalDistanceKm,
+            capacityViolations: violations,
+            fleetUtilizationPct: activeVehicles > 0 ? utilPct : 0,
+          };
+          quantumEnergy = Math.max(1, cmd.payload.totalDistanceKm + violations * 40);
+          accumulatedMs = Math.max(1, Math.round(performance.now() - t0));
+          emitSnapshot();
+        }
+        break;
+      }
+
+      case 'AUTO_RESOLVE_DOCKS': {
+        if (quantumSolution.kind === 'scheduling' && graph) {
+          const t0 = performance.now();
+          const dockCount = Math.max(1, graph.docks.length || 8);
+          const sorted = quantumSolution.blocks
+            .map((b) => ({ ...b }))
+            .sort((a, b) => a.startSlot - b.startSlot || a.shipmentId - b.shipmentId);
+
+          const dockIntervals: Array<Array<{ start: number; end: number }>> = Array.from(
+            { length: dockCount },
+            () => []
+          );
+          const resolvedBlocks = sorted.map((blk) => {
+            const dur = Math.max(1, blk.endSlot - blk.startSlot);
+            let chosenDock = blk.dockId % dockCount;
+            let chosenStart = blk.startSlot;
+            let placed = false;
+
+            // Try keeping start slot on any free dock first
+            for (let offset = 0; offset < dockCount; offset++) {
+              const d = (blk.dockId + offset) % dockCount;
+              const clash = dockIntervals[d].some(
+                (iv) => chosenStart < iv.end && chosenStart + dur > iv.start
+              );
+              if (!clash) {
+                chosenDock = d;
+                placed = true;
+                break;
+              }
+            }
+
+            // Otherwise shift to earliest non-overlapping slot across docks
+            if (!placed) {
+              let bestStart = 999;
+              let bestDock = 0;
+              for (let d = 0; d < dockCount; d++) {
+                let candidate = blk.startSlot;
+                const ivs = dockIntervals[d].slice().sort((a, b) => a.start - b.start);
+                for (const iv of ivs) {
+                  if (candidate < iv.end && candidate + dur > iv.start) {
+                    candidate = iv.end;
+                  }
+                }
+                if (candidate < bestStart) {
+                  bestStart = candidate;
+                  bestDock = d;
+                }
+              }
+              chosenDock = bestDock;
+              chosenStart = bestStart;
+            }
+
+            dockIntervals[chosenDock].push({
+              start: chosenStart,
+              end: chosenStart + dur,
+            });
+
+            return {
+              ...blk,
+              dockId: chosenDock,
+              startSlot: chosenStart,
+              endSlot: chosenStart + dur,
+              hasConflict: false,
+            };
+          });
+
+          const maxEndSlot = resolvedBlocks.reduce((m, b) => Math.max(m, b.endSlot), 1);
+          const totalBusySlots = resolvedBlocks.reduce(
+            (s, b) => s + Math.max(1, b.endSlot - b.startSlot),
+            0
+          );
+          const tardyCount = resolvedBlocks.filter((b) => b.isTardy).length;
+          const onTimePct =
+            resolvedBlocks.length > 0
+              ? ((resolvedBlocks.length - tardyCount) / resolvedBlocks.length) * 100
+              : 100;
+
+          quantumSolution = {
+            ...quantumSolution,
+            blocks: resolvedBlocks,
+            dockConflicts: 0,
+            makespanHours: Math.max(4, (maxEndSlot / 48) * 24),
+            onTimeRatePct: onTimePct,
+            dockUtilizationPct: Math.min(
+              100,
+              (totalBusySlots / Math.max(1, dockCount * Math.max(1, maxEndSlot))) * 100
+            ),
+          };
+          accumulatedMs = Math.max(1, Math.round(performance.now() - t0));
+          emitSnapshot();
+        }
+        break;
+      }
 
       case 'BENCHMARK_POINT':
         runBenchmarkPoint(cmd.payload);

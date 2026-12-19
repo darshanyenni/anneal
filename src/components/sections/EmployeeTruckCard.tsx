@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Navigation } from 'lucide-react';
 import { getTruckStatusPalette } from '@/components/icons/Truck3DVisual';
 import type { TruckLiveStatus } from '@/types/simulation';
@@ -23,7 +24,7 @@ interface EmployeeTruckCardProps {
   onClick: () => void;
 }
 
-export function EmployeeTruckCard({
+export const EmployeeTruckCard = memo(function EmployeeTruckCard({
   truckKey,
   vehicleId,
   vehicleType,
@@ -179,4 +180,4 @@ export function EmployeeTruckCard({
       </div>
     </button>
   );
-}
+});

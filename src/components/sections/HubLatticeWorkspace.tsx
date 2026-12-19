@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Power, PowerOff, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
+import { Box, Power, PowerOff, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import { BlueprintStage } from '@/components/canvas/BlueprintStage';
 import { ComparisonModeSwitcher } from '@/components/custom/ComparisonModeSwitcher';
 import { DisruptionIcon, WarehouseIcon } from '@/components/icons/LogisticsIcons';
+import { Warehouse3DStage } from '@/components/sections/Warehouse3DStage';
 import { isHubDisabled, nodeDemandWithChaos } from '@/engine/scenarios';
 import { annealWorkerClient } from '@/engine/workerClient';
 import { useSimulationStore } from '@/store/useSimulationStore';
@@ -23,6 +24,7 @@ export function HubLatticeWorkspace() {
   const [snapshot, setSnapshot] = useState<WorkerSnapshot | null>(() =>
     annealWorkerClient.getLatestSnapshot()
   );
+  const [view3D, setView3D] = useState(true);
 
   useEffect(() => {
     return annealWorkerClient.subscribe((s) => setSnapshot(s));
@@ -101,6 +103,20 @@ export function HubLatticeWorkspace() {
 
         {/* Strict Feasibility / Outage Recovery Status + Comparison Switcher */}
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setView3D((v) => !v)}
+            className={cn(
+              'inline-flex items-center gap-1.5 h-7 rounded-md border px-2.5 font-mono text-[10.5px] font-semibold cursor-pointer transition-colors',
+              view3D
+                ? 'border-[#00D8FF] bg-[#00D8FF]/15 text-[#00D8FF]'
+                : 'border-[var(--border-hairline)] bg-[var(--bg-recessed)] text-[var(--ink-secondary)]'
+            )}
+          >
+            <Box className="h-3.5 w-3.5" />
+            <span>{view3D ? '3D Isometric' : '2D Blueprint'}</span>
+          </button>
+
           <ComparisonModeSwitcher />
 
           {comparisonMode === 'quantum' && peakReductionPct > 0.2 && (
@@ -189,9 +205,9 @@ export function HubLatticeWorkspace() {
         </div>
       </div>
 
-      {/* Main Unobstructed Hub Lattice Canvas */}
+      {/* Main Unobstructed Hub Lattice Canvas (3D Isometric or 2D Blueprint) */}
       <div className="flex-1 min-h-0 flex relative overflow-hidden">
-        <BlueprintStage />
+        {view3D ? <Warehouse3DStage snapshot={snapshot} /> : <BlueprintStage />}
 
         {/* Zoom In / Out / Reset Controls */}
         <div

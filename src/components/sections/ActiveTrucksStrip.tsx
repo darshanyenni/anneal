@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { ArrowRight, Radio } from 'lucide-react';
 import {
   Truck3DVisual,
@@ -9,7 +9,7 @@ import { peekSharedFleetProgress, useSimulationStore } from '@/store/useSimulati
 import type { TruckLiveStatus, WorkerSnapshot } from '@/types/simulation';
 import { cn } from '@/lib/utils';
 
-export function ActiveTrucksStrip() {
+export const ActiveTrucksStrip = memo(function ActiveTrucksStrip() {
   const {
     fleet,
     truckLocations,
@@ -145,4 +145,4 @@ export function ActiveTrucksStrip() {
       </div>
     </section>
   );
-}
+});

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Eye, EyeOff, Fuel, Globe, Network, X } from 'lucide-react';
+import { AlertTriangle, Eye, EyeOff, Fuel, Globe, Network, X } from 'lucide-react';
 import { BlueprintStage } from '@/components/canvas/BlueprintStage';
 import { ComparisonModeSwitcher } from '@/components/custom/ComparisonModeSwitcher';
 import { RouteLeafletMap } from '@/components/map/RouteLeafletMap';
+import { SuddenDisruptionPanel } from '@/components/sections/SuddenDisruptionPanel';
 import { TruckIcon } from '@/components/icons/LogisticsIcons';
 import { annealWorkerClient } from '@/engine/workerClient';
 import { useSimulationStore } from '@/store/useSimulationStore';
@@ -34,6 +35,7 @@ export function RouteOptimizationWorkspace() {
     annealWorkerClient.getLatestSnapshot()
   );
   const [fuelEditOpen, setFuelEditOpen] = useState(false);
+  const [disruptionSimOpen, setDisruptionSimOpen] = useState(false);
 
   useEffect(() => {
     return annealWorkerClient.subscribe((s) => setSnapshot(s));
@@ -121,6 +123,20 @@ export function RouteOptimizationWorkspace() {
           </div>
 
           <ComparisonModeSwitcher />
+
+          <button
+            type="button"
+            onClick={() => setDisruptionSimOpen((v) => !v)}
+            className={cn(
+              'inline-flex items-center gap-1.5 h-7 rounded-md border px-2.5 font-mono text-[10.5px] font-semibold cursor-pointer transition-colors',
+              disruptionSimOpen
+                ? 'border-[#FF8C1A] bg-[#FF8C1A]/20 text-[#FFB366]'
+                : 'border-[#FF8C1A]/45 bg-[#FF8C1A]/10 text-[#FF8C1A] hover:bg-[#FF8C1A]/20'
+            )}
+          >
+            <AlertTriangle className="h-3.5 w-3.5" />
+            <span>Sudden Disruption</span>
+          </button>
         </div>
 
         {/* Real Operational Metrics (Capacity, Distance, Est. Time, Est. Fuel) */}
@@ -280,6 +296,13 @@ export function RouteOptimizationWorkspace() {
           </div>
         </div>
       </div>
+
+      {disruptionSimOpen && (
+        <SuddenDisruptionPanel
+          snapshot={snapshot}
+          onClose={() => setDisruptionSimOpen(false)}
+        />
+      )}
 
       {/* Fleet Route Legend & Filter Bar */}
       <div className="shrink-0 border-b border-[var(--border-hairline)] bg-[var(--bg-recessed)]/50 px-3 py-1.5 flex items-center gap-2 overflow-x-auto select-none">

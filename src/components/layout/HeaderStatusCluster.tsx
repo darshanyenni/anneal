@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Clock, ShieldCheck } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Bell,
+  Clock,
+  Navigation,
+  ShieldAlert,
+  ShieldCheck,
+  Truck,
+} from 'lucide-react';
 import SwitchButton from '@/components/kokonutui/switch-button';
 import { useTheme } from '@/hooks/useTheme';
 import { useSimulationStore } from '@/store/useSimulationStore';
@@ -18,6 +27,11 @@ export function HeaderStatusCluster({ compact = false }: HeaderStatusClusterProp
     lastSchedulingSummary,
     truckLocations,
     incidents,
+    activePortal,
+    enterPortal,
+    setAdminTab,
+    setEmployeeTab,
+    openTruckDrawer,
   } = useSimulationStore();
   const [now, setNow] = useState(() => new Date());
   const [bellOpen, setBellOpen] = useState(false);
@@ -35,18 +49,25 @@ export function HeaderStatusCluster({ compact = false }: HeaderStatusClusterProp
         setBellOpen(false);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setBellOpen(false);
+    };
     window.addEventListener('mousedown', onDocClick);
-    return () => window.removeEventListener('mousedown', onDocClick);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onDocClick);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [bellOpen]);
 
-  const delayedCount = Object.values(truckLocations).filter(
+  const delayedTrucks = Object.values(truckLocations).filter(
     (t) => t.status === 'Delayed'
-  ).length;
+  );
   const openIncidents = incidents.filter((i) => !i.resolved);
   const conflictCount = lastSchedulingSummary?.dockConflicts ?? 0;
   const alertCount =
     disruptions.length +
-    delayedCount +
+    delayedTrucks.length +
     openIncidents.length +
     (conflictCount > 0 ? 1 : 0);
 
@@ -62,6 +83,41 @@ export function HeaderStatusCluster({ compact = false }: HeaderStatusClusterProp
   });
 
   const isLive = status === 'annealing' || fleetPlaying;
+
+  const handleOpenFleet = () => {
+    setBellOpen(false);
+    enterPortal(activePortal, { domain: 'routing', section: 'routing' });
+  };
+
+  const handleOpenDelayedTruck = (truckId: string) => {
+    setBellOpen(false);
+    if (activePortal === 'driver') {
+      enterPortal('employee', { section: 'overview' });
+    }
+    openTruckDrawer(truckId);
+  };
+
+  const handleOpenDisruptions = () => {
+    setBellOpen(false);
+    enterPortal('admin', { domain: 'routing', section: 'routing' });
+  };
+
+  const handleOpenDockConflicts = () => {
+    setBellOpen(false);
+    enterPortal('admin', { domain: 'scheduling', section: 'scheduling' });
+  };
+
+  const handleOpenIncident = (truckId: string) => {
+    setBellOpen(false);
+    if (activePortal === 'employee') {
+      enterPortal('employee', { section: 'overview' });
+      setEmployeeTab('messages');
+    } else {
+      enterPortal('admin', { section: 'overview' });
+      setAdminTab('incidents');
+    }
+    openTruckDrawer(truckId);
+  };
 
   return (
     <div className="flex items-center gap-1.5 shrink-0">
@@ -95,11 +151,12 @@ export function HeaderStatusCluster({ compact = false }: HeaderStatusClusterProp
       </div>
 
       {/* Notification Bell Popover */}
-      <div ref={bellRef} className="relative">
+      <div ref={bellRef} className="relative z-[1350]">
         <button
           type="button"
           onClick={() => setBellOpen((v) => !v)}
           aria-label="Operational Notifications"
+          aria-expanded={bellOpen}
           title="Operational Notifications"
           className="relative inline-flex items-center justify-center h-8 w-8 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-recessed)] text-[var(--ink-primary)] hover:border-[#00D8FF] transition-colors cursor-pointer"
         >
@@ -112,7 +169,12 @@ export function HeaderStatusCluster({ compact = false }: HeaderStatusClusterProp
         </button>
 
         {bellOpen && (
-          <div className="absolute right-0 top-10 z-50 w-72 rounded-xl border border-[var(--border-hairline)] bg-[var(--popover)] p-3 shadow-2xl backdrop-blur-xl space-y-2">
+          <div
+            role="menu"
+            aria-label="Control Tower Feed"
+            onMouseDown={(e) => e.stopPropagation()}
+            className="absolute right-0 top-10 z-[1360] w-80 rounded-xl border border-[#00D8FF]/35 bg-[#0B1434] p-3 shadow-[0_20px_45px_rgba(2,6,23,0.9)] backdrop-blur-xl space-y-2"
+          >
             <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-1.5">
               <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[#00D8FF]">
                 Control Tower Feed
@@ -122,46 +184,114 @@ export function HeaderStatusCluster({ compact = false }: HeaderStatusClusterProp
               </span>
             </div>
 
-            <div className="space-y-1.5 font-mono text-[11px]">
-              <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-recessed)]/80 px-2.5 py-2">
-                <div className="text-[var(--ink-primary)] font-medium">
-                  Fleet Telemetry: {isLive ? 'Running (60fps)' : 'Paused / Standby'}
+            <div className="space-y-1.5 font-mono text-[11px] max-h-[320px] overflow-y-auto">
+              <button
+                type="button"
+                onClick={handleOpenFleet}
+                className="w-full text-left rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-recessed)]/85 hover:border-[#00D8FF] px-2.5 py-2 transition-colors cursor-pointer flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-[var(--ink-primary)] font-medium">
+                    <Navigation className="h-3 w-3 text-[#00D8FF] shrink-0" />
+                    <span className="truncate">
+                      Fleet Telemetry: {isLive ? 'Running (60fps)' : 'Paused / Standby'}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-[var(--ink-muted)] mt-0.5">
+                    Open 01 Route Planner (VIZAG-AP)
+                  </div>
                 </div>
-                <div className="text-[10px] text-[var(--ink-muted)] mt-0.5">
-                  VIZAG-AP CORE corridor synced
-                </div>
-              </div>
+                <ArrowRight className="h-3.5 w-3.5 text-[#00D8FF] shrink-0" />
+              </button>
 
-              {delayedCount > 0 && (
-                <div className="rounded-lg border border-[#FF8C1A]/40 bg-[#FF8C1A]/10 px-2.5 py-2 text-[#FF8C1A]">
-                  {delayedCount} truck(s) flagged Delayed in live GPS feed
-                </div>
-              )}
+              {delayedTrucks.map((dt) => (
+                <button
+                  key={dt.truckId}
+                  type="button"
+                  onClick={() => handleOpenDelayedTruck(dt.truckId)}
+                  className="w-full text-left rounded-lg border border-[#FF8C1A]/45 bg-[#FF8C1A]/12 hover:bg-[#FF8C1A]/20 px-2.5 py-2 text-[#FF8C1A] transition-colors cursor-pointer flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 font-semibold">
+                      <Truck className="h-3 w-3 shrink-0" />
+                      <span>{dt.truckId} Delayed</span>
+                    </div>
+                    <div className="text-[10px] text-[var(--ink-primary)] truncate">
+                      {dt.locationLabel} · Inspect 3D Details
+                    </div>
+                  </div>
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                </button>
+              ))}
 
               {disruptions.length > 0 && (
-                <div className="rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 px-2.5 py-2 text-[#EF4444]">
-                  {disruptions.length} active road/hub disruption zone(s)
-                </div>
+                <button
+                  type="button"
+                  onClick={handleOpenDisruptions}
+                  className="w-full text-left rounded-lg border border-[#EF4444]/45 bg-[#EF4444]/12 hover:bg-[#EF4444]/20 px-2.5 py-2 text-[#EF4444] transition-colors cursor-pointer flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 font-semibold">
+                      <AlertTriangle className="h-3 w-3 shrink-0" />
+                      <span>{disruptions.length} Road/Hub Disruption(s)</span>
+                    </div>
+                    <div className="text-[10px] text-[var(--ink-primary)]">
+                      Inspect &amp; reroute on Route Planner
+                    </div>
+                  </div>
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                </button>
               )}
 
-              {openIncidents.slice(0, 2).map((inc) => (
-                <div
-                  key={inc.id}
-                  className="rounded-lg border border-[#FF8C1A]/45 bg-[#FF8C1A]/12 px-2.5 py-2 text-[#FF8C1A]"
+              {conflictCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleOpenDockConflicts}
+                  className="w-full text-left rounded-lg border border-[#FF8C1A]/45 bg-[#FF8C1A]/12 hover:bg-[#FF8C1A]/20 px-2.5 py-2 text-[#FF8C1A] transition-colors cursor-pointer flex items-center justify-between gap-2"
                 >
-                  <div className="font-semibold">
-                    {inc.id} · {inc.truckId} ({inc.category})
+                  <div className="min-w-0">
+                    <div className="font-semibold">
+                      {conflictCount} Dock Bay Conflict(s)
+                    </div>
+                    <div className="text-[10px] text-[var(--ink-primary)]">
+                      Open 03 Dock Schedule to resolve
+                    </div>
                   </div>
-                  <div className="text-[10px] text-[var(--ink-primary)] truncate">
-                    {inc.description}
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                </button>
+              )}
+
+              {openIncidents.slice(0, 3).map((inc) => (
+                <button
+                  key={inc.id}
+                  type="button"
+                  onClick={() => handleOpenIncident(inc.truckId)}
+                  className="w-full text-left rounded-lg border border-[#FF8C1A]/45 bg-[#FF8C1A]/14 hover:bg-[#FF8C1A]/24 px-2.5 py-2 text-[#FF8C1A] transition-colors cursor-pointer flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 font-semibold">
+                      <ShieldAlert className="h-3 w-3 shrink-0" />
+                      <span>
+                        {inc.id} · {inc.truckId} ({inc.category})
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-[var(--ink-primary)] truncate">
+                      {inc.description}
+                    </div>
                   </div>
-                </div>
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                </button>
               ))}
 
               {alertCount === 0 && (
-                <div className="rounded-lg border border-[#00E58F]/35 bg-[#00E58F]/10 px-2.5 py-2 text-[#00E58F]">
-                  All routes &amp; loading bays nominal (0 conflicts)
-                </div>
+                <button
+                  type="button"
+                  onClick={handleOpenFleet}
+                  className="w-full text-left rounded-lg border border-[#00E58F]/35 bg-[#00E58F]/10 hover:bg-[#00E58F]/20 px-2.5 py-2 text-[#00E58F] transition-colors cursor-pointer flex items-center justify-between gap-2"
+                >
+                  <span>All routes &amp; loading bays nominal (0 conflicts)</span>
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                </button>
               )}
             </div>
           </div>
