@@ -1,15 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Cpu,
-  LayoutGrid,
   Navigation,
-  Orbit,
   Pause,
   Play,
   ShieldCheck,
+  Sparkles,
   Truck,
   UserCheck,
 } from 'lucide-react';
@@ -17,6 +16,7 @@ import { QuantumNetwork3DBackground } from '@/components/hero/QuantumNetwork3DBa
 import {
   SolarOrbitalStage,
   type SolarPlanetData,
+  type SolarSimStage,
 } from '@/components/hero/SolarOrbitalStage';
 import { HeaderStatusCluster } from '@/components/layout/HeaderStatusCluster';
 import { DockDoorIcon, WarehouseIcon } from '@/components/icons/LogisticsIcons';
@@ -85,9 +85,9 @@ export function AnnealHero() {
     annealWorkerClient.getLatestSnapshot()
   );
   const [orbiting, setOrbiting] = useState(true);
-  const [viewAsCards, setViewAsCards] = useState(false);
+  const [simStage, setSimStage] = useState<SolarSimStage>('idle');
+  const [simNonce, setSimNonce] = useState(0);
   const [boomNonce, setBoomNonce] = useState(0);
-  const [jointSolving, setJointSolving] = useState(false);
   const [jointSolveMs, setJointSolveMs] = useState<number | null>(null);
   const [jointMetrics, setJointMetrics] = useState<{
     routeKm: number;
@@ -99,6 +99,16 @@ export function AnnealHero() {
     dockConflicts: number;
     dockUtilPct: number;
   } | null>(null);
+
+  const timersRef = useRef<number[]>([]);
+  const clearSimTimers = useCallback(() => {
+    for (const id of timersRef.current) window.clearTimeout(id);
+    timersRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    return () => clearSimTimers();
+  }, [clearSimTimers]);
 
   useEffect(() => {
     return annealWorkerClient.subscribe((s) => setSnapshot(s));
@@ -158,53 +168,79 @@ export function AnnealHero() {
       ? snapshot.quantumSolution.dockUtilizationPct
       : 78.6);
 
+  // Cinematic 4-stage ~2.5s Simulate sequence wired to the real 3-domain solvers
   const handleRunJointSimulation = useCallback(() => {
-    if (jointSolving || !graph) return;
+    if (simStage !== 'idle' || !graph) return;
+    clearSimTimers();
     const prevKm = routeDistanceKm;
-    setJointSolving(true);
-    setBoomNonce((n) => n + 1);
 
-    window.setTimeout(() => {
-      const t0 = performance.now();
+    // Stage 1: Solar Ignition (0 - 0.4s)
+    setSimNonce((n) => n + 1);
+    setSimStage('ignition');
 
-      // 1. Route Optimization (SQA)
-      const routeSolver = new RoutingSqaSolver(graph, params.trotterSlices);
-      let rRes = routeSolver.step(0, params.gamma, params.temperature);
-      for (let i = 1; i <= 20; i += 1) {
-        rRes = routeSolver.step(i / 20, params.gamma, params.temperature);
-      }
+    // Stage 2: Shockwave & Energy Beams (0.4 - 1.1s) + run real solver pass
+    timersRef.current.push(
+      window.setTimeout(() => {
+        setSimStage('shockwave');
+        setBoomNonce((n) => n + 1);
 
-      // 2. Warehouse Allocation (SQA)
-      const hubSolver = new WarehouseSqaSolver(graph, params.trotterSlices);
-      let hRes = hubSolver.step(0, params.gamma, params.temperature);
-      for (let i = 1; i <= 20; i += 1) {
-        hRes = hubSolver.step(i / 20, params.gamma, params.temperature);
-      }
+        const t0 = performance.now();
+        const routeSolver = new RoutingSqaSolver(graph, params.trotterSlices);
+        let rRes = routeSolver.step(0, params.gamma, params.temperature);
+        for (let i = 1; i <= 20; i += 1) {
+          rRes = routeSolver.step(i / 20, params.gamma, params.temperature);
+        }
 
-      // 3. Supply Chain Scheduling (Simulated Bifurcation)
-      const schedSolver = new SchedulingBifurcationSolver(graph);
-      let sRes = schedSolver.step(0, params.gamma, params.temperature, 20);
-      for (let i = 1; i <= 20; i += 1) {
-        sRes = schedSolver.step(i / 20, params.gamma, params.temperature, 20);
-      }
+        const hubSolver = new WarehouseSqaSolver(graph, params.trotterSlices);
+        let hRes = hubSolver.step(0, params.gamma, params.temperature);
+        for (let i = 1; i <= 20; i += 1) {
+          hRes = hubSolver.step(i / 20, params.gamma, params.temperature);
+        }
 
-      const elapsedMs = Math.max(1, Math.round(performance.now() - t0));
+        const schedSolver = new SchedulingBifurcationSolver(graph);
+        let sRes = schedSolver.step(0, params.gamma, params.temperature, 20);
+        for (let i = 1; i <= 20; i += 1) {
+          sRes = schedSolver.step(i / 20, params.gamma, params.temperature, 20);
+        }
 
-      setJointMetrics({
-        routeKm: rRes.solution.totalDistanceKm,
-        routePrevKm: prevKm,
-        activeTrucks: rRes.solution.routes.filter((r) => r.length > 0).length,
-        openHubs: hRes.solution.activeHubIds.length,
-        totalHubs: graph.candidateHubs.length,
-        peakHubPct: hRes.solution.maxHubLoadPct,
-        dockConflicts: sRes.solution.dockConflicts,
-        dockUtilPct: sRes.solution.dockUtilizationPct,
-      });
-      setJointSolveMs(elapsedMs);
-      setJointSolving(false);
-      annealWorkerClient.step(15);
-    }, 30);
-  }, [jointSolving, graph, params, routeDistanceKm]);
+        const elapsedMs = Math.max(1, Math.round(performance.now() - t0));
+
+        setJointMetrics({
+          routeKm: rRes.solution.totalDistanceKm,
+          routePrevKm: prevKm,
+          activeTrucks: rRes.solution.routes.filter((r) => r.length > 0).length,
+          openHubs: hRes.solution.activeHubIds.length,
+          totalHubs: graph.candidateHubs.length,
+          peakHubPct: hRes.solution.maxHubLoadPct,
+          dockConflicts: sRes.solution.dockConflicts,
+          dockUtilPct: sRes.solution.dockUtilizationPct,
+        });
+        setJointSolveMs(elapsedMs);
+        annealWorkerClient.step(15);
+      }, 400)
+    );
+
+    // Stage 3: Hyperspeed Warp Orbit & Alignment (1.1 - 2.0s)
+    timersRef.current.push(
+      window.setTimeout(() => {
+        setSimStage('warp');
+      }, 1100)
+    );
+
+    // Stage 4: Smooth Settle & Result Reveal (2.0 - 2.55s)
+    timersRef.current.push(
+      window.setTimeout(() => {
+        setSimStage('settle');
+      }, 2000)
+    );
+
+    // Return cleanly to idle keeping delta badges visible
+    timersRef.current.push(
+      window.setTimeout(() => {
+        setSimStage('idle');
+      }, 2550)
+    );
+  }, [simStage, graph, clearSimTimers, routeDistanceKm, params]);
 
   const routeDeltaLabel = useMemo(() => {
     if (jointSolveMs === null) return '';
@@ -225,9 +261,6 @@ export function AnnealHero() {
       chipTone: 'cyan',
       deltaText: routeDeltaLabel,
       accentHex: '#00D8FF',
-      glowRgba: 'rgba(0, 216, 255, 0.55)',
-      orbBg:
-        'radial-gradient(circle at 35% 30%, #38BDF8 0%, #1E6BFF 52%, #0B2C7A 100%)',
       onClick: () => enterPortal('admin', { domain: 'routing', section: 'routing' }),
     }),
     [routeDistanceKm, routeSavedPct, routeDeltaLabel, enterPortal]
@@ -241,9 +274,6 @@ export function AnnealHero() {
       chipTone: 'violet',
       deltaText: `Peak ${peakHubPct.toFixed(0)}% · ${jointSolveMs ?? 0} ms`,
       accentHex: '#A78BFA',
-      glowRgba: 'rgba(124, 58, 237, 0.58)',
-      orbBg:
-        'radial-gradient(circle at 35% 30%, #C4B5FD 0%, #7C3AED 54%, #2E1065 100%)',
       onClick: () => enterPortal('admin', { domain: 'warehouse', section: 'warehouse' }),
     }),
     [openHubs, totalHubs, peakHubPct, jointSolveMs, enterPortal]
@@ -260,29 +290,24 @@ export function AnnealHero() {
       chipTone: dockConflicts === 0 ? 'emerald' : 'red',
       deltaText: `Util ${dockUtilPct.toFixed(0)}% · ${jointSolveMs ?? 0} ms`,
       accentHex: dockConflicts === 0 ? '#00E58F' : '#FF8C1A',
-      glowRgba:
-        dockConflicts === 0
-          ? 'rgba(0, 229, 143, 0.52)'
-          : 'rgba(255, 140, 26, 0.58)',
-      orbBg:
-        dockConflicts === 0
-          ? 'radial-gradient(circle at 35% 30%, #6EE7B7 0%, #00C878 52%, #052E2B 100%)'
-          : 'radial-gradient(circle at 35% 30%, #FDBA74 0%, #FF8C1A 52%, #7C2D12 100%)',
       onClick: () => enterPortal('admin', { domain: 'scheduling', section: 'scheduling' }),
     }),
     [dockConflicts, dockUtilPct, jointSolveMs, enterPortal]
   );
 
-  return (
-    <div className="nexus-midnight-bg relative min-h-[100dvh] w-full overflow-x-hidden flex flex-col text-[var(--ink-primary)] select-none">
-      {/* Lightweight 3D Space Background (Drifting Grid + Depth Starfield + BOOM Burst) */}
-      <QuantumNetwork3DBackground boomNonce={boomNonce} />
+  const isSimulating = simStage !== 'idle';
+  const warpActive = simStage === 'ignition' || simStage === 'shockwave' || simStage === 'warp';
 
-      {/* Minimal Floating Glass Top Bar */}
-      <header className="relative z-40 px-4 sm:px-6 pt-3 shrink-0">
-        <div className="nexus-glass-panel max-w-6xl mx-auto h-[52px] rounded-2xl border border-[#38BDF8]/25 px-3.5 sm:px-5 flex items-center justify-between gap-2 shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
+  return (
+    <div className="relative min-h-[100dvh] w-full overflow-x-hidden flex flex-col text-[var(--ink-primary)] select-none bg-[#020512]">
+      {/* Deep-Space 3-Layer Parallax Starfield + Nebulae + Shooting Stars + Warp Burst */}
+      <QuantumNetwork3DBackground warpActive={warpActive} boomNonce={boomNonce} />
+
+      {/* Minimal Top Floating Glass Bar (high z-50 so notification bell dropdown is always on top) */}
+      <header className="relative z-50 px-4 sm:px-6 pt-3 shrink-0">
+        <div className="max-w-6xl mx-auto h-[50px] rounded-2xl border border-[#38BDF8]/25 bg-[#04081A]/70 backdrop-blur-md px-3 sm:px-4 flex items-center justify-between gap-2 shadow-[0_12px_32px_rgba(0,0,0,0.5)]">
           {/* Left: Back (optional) + NEXUS Emblem */}
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             {navHistory.length > 0 && (
               <button
                 type="button"
@@ -293,62 +318,45 @@ export function AnnealHero() {
                 <span className="hidden sm:inline">Back</span>
               </button>
             )}
-            <div className="h-8 w-8 rounded-lg border border-[#00D8FF]/45 bg-gradient-to-br from-[#0B2C7A] to-[#1E6BFF]/70 flex items-center justify-center shadow-[0_0_16px_rgba(0,216,255,0.4)] shrink-0">
-              <Cpu className="h-4 w-4 text-[#00D8FF]" />
+            <div className="h-7 w-7 rounded-lg border border-[#FDE68A]/50 bg-gradient-to-br from-[#F59E0B] via-[#EA580C] to-[#7C2D12] flex items-center justify-center shadow-[0_0_16px_rgba(251,191,36,0.45)] shrink-0">
+              <Cpu className="h-3.5 w-3.5 text-[#FFFBEB]" />
             </div>
-            <span className="font-display font-bold text-[16px] tracking-[0.04em] text-[var(--ink-primary)]">
+            <span className="font-display font-bold text-[15px] tracking-[0.06em] text-white">
               NEXUS
             </span>
           </div>
 
-          {/* Center: Tiny Live Pill */}
-          <div className="hidden lg:inline-flex items-center gap-2 rounded-full border border-[#00D8FF]/30 bg-[#04081A]/65 px-3 py-1 font-mono text-[10px] font-semibold text-[#BAE6FD]">
+          {/* Center: Tiny Status Pill */}
+          <div className="hidden lg:inline-flex items-center gap-2 rounded-full border border-[#38BDF8]/28 bg-[#020512]/70 px-3 py-1 font-mono text-[10px] font-semibold text-[#BAE6FD]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#00E58F] shadow-[0_0_8px_#00E58F]" />
             <span>Visakhapatnam AP · Quantum-Inspired Sim</span>
           </div>
 
-          {/* Right: Orbit/Pause + View as Cards + Notification Bell */}
+          {/* Right: Simulate Button + Orbit/Pause + Working Notification Bell */}
           <div className="flex items-center gap-1.5 shrink-0">
-            {!viewAsCards && (
-              <button
-                type="button"
-                onClick={() => setOrbiting((v) => !v)}
-                aria-label={orbiting ? 'Pause Orbit' : 'Resume Orbit'}
-                className={cn(
-                  'inline-flex items-center gap-1.5 h-8 rounded-lg border px-2.5 font-mono text-[10.5px] font-semibold transition-colors cursor-pointer',
-                  orbiting
-                    ? 'border-[#00D8FF]/40 bg-[#00D8FF]/12 text-[#00D8FF] hover:bg-[#00D8FF]/20'
-                    : 'border-[var(--border-hairline)] bg-[var(--bg-recessed)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                )}
-              >
-                {orbiting ? (
-                  <Pause className="h-3.5 w-3.5" />
-                ) : (
-                  <Play className="h-3.5 w-3.5" />
-                )}
-                <span className="hidden sm:inline">{orbiting ? 'Orbit' : 'Paused'}</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleRunJointSimulation}
+              disabled={isSimulating || !graph}
+              className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-gradient-to-r from-[#F59E0B] via-[#1E6BFF] to-[#7C3AED] hover:brightness-110 px-2.5 sm:px-3 font-mono text-[10.5px] font-bold text-white shadow-[0_0_18px_rgba(251,191,36,0.35)] transition-all cursor-pointer disabled:opacity-70"
+            >
+              <Sparkles className={cn('h-3.5 w-3.5', isSimulating && 'animate-spin')} />
+              <span>{isSimulating ? 'Simulating...' : 'Simulate'}</span>
+            </button>
 
             <button
               type="button"
-              onClick={() => setViewAsCards((v) => !v)}
-              aria-label={viewAsCards ? 'Switch to Orbital View' : 'View as Cards'}
+              onClick={() => setOrbiting((v) => !v)}
+              aria-label={orbiting ? 'Pause Orbit' : 'Resume Orbit'}
               className={cn(
-                'inline-flex items-center gap-1.5 h-8 rounded-lg border px-2.5 font-mono text-[10.5px] font-semibold transition-colors cursor-pointer',
-                viewAsCards
-                  ? 'border-[#A78BFA]/55 bg-[#7C3AED]/20 text-[#C4B5FD]'
-                  : 'border-[var(--border-hairline)] bg-[var(--bg-recessed)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                'inline-flex items-center gap-1 h-8 rounded-lg border px-2 font-mono text-[10.5px] font-semibold transition-colors cursor-pointer',
+                orbiting
+                  ? 'border-[#00D8FF]/45 bg-[#00D8FF]/12 text-[#67E8F9] hover:bg-[#00D8FF]/20'
+                  : 'border-[#334155] bg-[#0B1434]/80 text-[#94A3B8] hover:text-white'
               )}
             >
-              {viewAsCards ? (
-                <Orbit className="h-3.5 w-3.5" />
-              ) : (
-                <LayoutGrid className="h-3.5 w-3.5" />
-              )}
-              <span className="hidden sm:inline">
-                {viewAsCards ? 'Orbit View' : 'View as Cards'}
-              </span>
+              {orbiting ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              <span className="hidden sm:inline">{orbiting ? 'Orbit' : 'Pause'}</span>
             </button>
 
             <HeaderStatusCluster compact />
@@ -356,54 +364,49 @@ export function AnnealHero() {
         </div>
       </header>
 
-      {/* Main Solar-System Operations Stage */}
-      <main className="relative z-10 flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col justify-between gap-4">
-        {/* One Calm Line Above Orbital Stage */}
+      {/* Main 3D Solar System Stage */}
+      <main className="relative z-10 flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 py-2 flex flex-col justify-between gap-2">
+        {/* One Short Line Above the Solar System */}
         <div className="text-center pt-1">
-          <h1 className="font-display font-semibold text-lg sm:text-2xl tracking-[-0.02em] text-[var(--ink-primary)]">
-            Routes, hubs &amp; docks{' '}
-            <span className="bg-gradient-to-r from-[#60A5FA] via-[#00D8FF] to-[#00E58F] bg-clip-text text-transparent">
-              — unified in real time.
+          <h1 className="font-display font-medium text-[15px] sm:text-[19px] tracking-[-0.01em] text-[#E2E8F0]">
+            Routes, hubs &amp; docks —{' '}
+            <span className="bg-gradient-to-r from-[#FDE68A] via-[#67E8F9] to-[#A78BFA] bg-clip-text text-transparent font-semibold">
+              orbiting one engine.
             </span>
           </h1>
         </div>
 
-        {/* Centerpiece 3D Solar-System Orbital Stage */}
+        {/* True 3D Sun-and-Planets Orbital Stage */}
         <div className="flex-1 flex flex-col justify-center">
           <SolarOrbitalStage
             routesData={routesData}
             hubsData={hubsData}
             docksData={docksData}
             orbiting={orbiting}
-            viewAsCards={viewAsCards}
-            boomNonce={boomNonce}
-            isSimulating={jointSolving}
+            simStage={simStage}
+            simNonce={simNonce}
             solveMs={jointSolveMs}
             onSimulate={handleRunJointSimulation}
           />
         </div>
 
-        {/* Bottom Dock: Instant-Clarity Live Status Strip + 3 Minimal 3D Role Pills */}
-        <div className="space-y-3 pb-1">
-          {/* Employee Instant-Clarity Live Status Bar (4 clickable items) */}
-          <div className="nexus-glass-panel max-w-3xl mx-auto rounded-xl border border-[#38BDF8]/25 px-2 py-1.5 grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+        {/* Bottom Slim Status Strip + 3 Minimal Role Portal Pills */}
+        <div className="space-y-2.5 pb-2">
+          {/* Slim Translucent Status Strip (Single Glance, Clickable) */}
+          <div className="max-w-2xl mx-auto rounded-xl border border-[#38BDF8]/22 bg-[#04081A]/65 backdrop-blur-md px-2 py-1 grid grid-cols-2 sm:grid-cols-4 gap-1">
             <button
               type="button"
               onClick={() => {
                 setEmployeeTab('assigned-trucks');
                 enterPortal('employee');
               }}
-              className="flex items-center justify-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-white/5 transition-colors cursor-pointer"
+              className="flex items-center justify-center gap-1.5 rounded-lg px-2 py-1 hover:bg-white/5 transition-colors cursor-pointer"
             >
               <Truck className="h-3.5 w-3.5 text-[#00D8FF] shrink-0" />
-              <div className="text-left leading-tight">
-                <div className="font-mono text-[8.5px] uppercase text-[var(--ink-muted)]">
-                  Active Trucks
-                </div>
-                <div className="font-tabular text-[12px] font-bold text-[var(--ink-primary)]">
-                  {activeTruckCount}/{totalTruckCount}
-                </div>
-              </div>
+              <span className="font-mono text-[9.5px] text-[#94A3B8]">Trucks</span>
+              <span className="font-tabular text-[11px] font-bold text-white">
+                {activeTruckCount}/{totalTruckCount}
+              </span>
             </button>
 
             <button
@@ -412,7 +415,7 @@ export function AnnealHero() {
                 setAdminTab('incidents');
                 enterPortal('admin');
               }}
-              className="flex items-center justify-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-white/5 transition-colors cursor-pointer"
+              className="flex items-center justify-center gap-1.5 rounded-lg px-2 py-1 hover:bg-white/5 transition-colors cursor-pointer"
             >
               <AlertTriangle
                 className={cn(
@@ -420,19 +423,15 @@ export function AnnealHero() {
                   alertsTotal === 0 ? 'text-[#00E58F]' : 'text-[#FF8C1A]'
                 )}
               />
-              <div className="text-left leading-tight">
-                <div className="font-mono text-[8.5px] uppercase text-[var(--ink-muted)]">
-                  Alerts / Delayed
-                </div>
-                <div
-                  className={cn(
-                    'font-tabular text-[12px] font-bold',
-                    alertsTotal === 0 ? 'text-[#00E58F]' : 'text-[#FF8C1A]'
-                  )}
-                >
-                  {alertsTotal}
-                </div>
-              </div>
+              <span className="font-mono text-[9.5px] text-[#94A3B8]">Alerts</span>
+              <span
+                className={cn(
+                  'font-tabular text-[11px] font-bold',
+                  alertsTotal === 0 ? 'text-[#00E58F]' : 'text-[#FF8C1A]'
+                )}
+              >
+                {alertsTotal}
+              </span>
             </button>
 
             <button
@@ -440,17 +439,13 @@ export function AnnealHero() {
               onClick={() =>
                 enterPortal('admin', { domain: 'warehouse', section: 'warehouse' })
               }
-              className="flex items-center justify-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-white/5 transition-colors cursor-pointer"
+              className="flex items-center justify-center gap-1.5 rounded-lg px-2 py-1 hover:bg-white/5 transition-colors cursor-pointer"
             >
               <WarehouseIcon className="h-3.5 w-3.5 text-[#A78BFA] shrink-0" />
-              <div className="text-left leading-tight">
-                <div className="font-mono text-[8.5px] uppercase text-[var(--ink-muted)]">
-                  Open Hubs
-                </div>
-                <div className="font-tabular text-[12px] font-bold text-[#C4B5FD]">
-                  {openHubs}/{totalHubs}
-                </div>
-              </div>
+              <span className="font-mono text-[9.5px] text-[#94A3B8]">Hubs</span>
+              <span className="font-tabular text-[11px] font-bold text-[#DDD6FE]">
+                {openHubs}/{totalHubs}
+              </span>
             </button>
 
             <button
@@ -458,7 +453,7 @@ export function AnnealHero() {
               onClick={() =>
                 enterPortal('admin', { domain: 'scheduling', section: 'scheduling' })
               }
-              className="flex items-center justify-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-white/5 transition-colors cursor-pointer"
+              className="flex items-center justify-center gap-1.5 rounded-lg px-2 py-1 hover:bg-white/5 transition-colors cursor-pointer"
             >
               <DockDoorIcon
                 className={cn(
@@ -466,26 +461,20 @@ export function AnnealHero() {
                   dockConflicts === 0 ? 'text-[#00E58F]' : 'text-[#FCA5A5] animate-pulse'
                 )}
               />
-              <div className="text-left leading-tight">
-                <div className="font-mono text-[8.5px] uppercase text-[var(--ink-muted)]">
-                  Dock Conflicts
-                </div>
-                <div
-                  className={cn(
-                    'font-tabular text-[12px] font-bold',
-                    dockConflicts === 0
-                      ? 'text-[#00E58F]'
-                      : 'text-[#FCA5A5] animate-pulse'
-                  )}
-                >
-                  {dockConflicts}
-                </div>
-              </div>
+              <span className="font-mono text-[9.5px] text-[#94A3B8]">Docks</span>
+              <span
+                className={cn(
+                  'font-tabular text-[11px] font-bold',
+                  dockConflicts === 0 ? 'text-[#00E58F]' : 'text-[#FCA5A5]'
+                )}
+              >
+                {dockConflicts}
+              </span>
             </button>
           </div>
 
-          {/* 3 Minimal Elevated 3D Role Pills */}
-          <div className="max-w-3xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          {/* 3 Minimal Frosted-Glass Role Portal Pills */}
+          <div className="max-w-3xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-2">
             {ROLE_PILLS.map((item) => {
               const Icon = item.icon;
               return (
@@ -494,33 +483,30 @@ export function AnnealHero() {
                   type="button"
                   onClick={() => enterPortal(item.role)}
                   className={cn(
-                    'nexus-role-pill-3d nexus-glass-panel group rounded-2xl border px-4 py-3 flex items-center justify-between gap-3 cursor-pointer text-left shadow-[0_14px_28px_-14px_rgba(0,0,0,0.75)]',
+                    'nexus-role-pill-3d group rounded-2xl border bg-[#04081A]/68 backdrop-blur-md px-3.5 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer text-left shadow-[0_14px_28px_-14px_rgba(0,0,0,0.85)]',
                     item.borderClass
                   )}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <div
                       className={cn(
-                        'h-9 w-9 rounded-xl bg-gradient-to-br flex items-center justify-center shrink-0 border border-white/20',
+                        'h-8 w-8 rounded-xl bg-gradient-to-br flex items-center justify-center shrink-0 border border-white/20',
                         item.iconBg
                       )}
-                      style={{ boxShadow: `0 0 18px -4px ${item.accentHex}` }}
+                      style={{ boxShadow: `0 0 16px -4px ${item.accentHex}` }}
                     >
                       <Icon className="h-4 w-4 text-white" />
                     </div>
                     <div className="min-w-0 leading-tight">
-                      <div className="font-display text-[14.5px] font-bold text-[var(--ink-primary)] truncate">
+                      <div className="font-display text-[13.5px] font-bold text-white truncate">
                         {item.title}
                       </div>
-                      <div className="font-mono text-[10px] text-[var(--ink-secondary)] truncate">
+                      <div className="font-mono text-[9.5px] text-[#94A3B8] truncate">
                         {item.subtitle}
                       </div>
                     </div>
                   </div>
-                  <ArrowRight
-                    className="h-4 w-4 text-[var(--ink-muted)] group-hover:text-[var(--ink-primary)] group-hover:translate-x-0.5 transition-all shrink-0"
-                    style={{ color: undefined }}
-                  />
+                  <ArrowRight className="h-3.5 w-3.5 text-[#64748B] group-hover:text-white group-hover:translate-x-0.5 transition-all shrink-0" />
                 </button>
               );
             })}

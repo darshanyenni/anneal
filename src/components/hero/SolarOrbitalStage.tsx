@@ -1,7 +1,9 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { Route, Sparkles } from 'lucide-react';
+import { Route } from 'lucide-react';
 import { DockDoorIcon, WarehouseIcon } from '@/components/icons/LogisticsIcons';
 import { cn } from '@/lib/utils';
+
+export type SolarSimStage = 'idle' | 'ignition' | 'shockwave' | 'warp' | 'settle';
 
 export interface SolarPlanetData {
   id: 'routes' | 'hubs' | 'docks';
@@ -10,8 +12,6 @@ export interface SolarPlanetData {
   chipTone: 'cyan' | 'violet' | 'emerald' | 'amber' | 'red';
   deltaText: string;
   accentHex: string;
-  glowRgba: string;
-  orbBg: string;
   onClick: () => void;
 }
 
@@ -20,32 +20,326 @@ interface SolarOrbitalStageProps {
   hubsData: SolarPlanetData;
   docksData: SolarPlanetData;
   orbiting: boolean;
-  viewAsCards: boolean;
-  boomNonce: number;
-  isSimulating: boolean;
+  simStage: SolarSimStage;
+  simNonce: number;
   solveMs: number | null;
   onSimulate: () => void;
 }
 
-const ORBIT_SPECS = [
-  // Evenly spaced 120° apart, co-rotating at equal angular speed so planets NEVER overlap or clip
-  { id: 'routes' as const, rx: 288, ry: 96, tilt: -0.09, speed: 0.21, baseAngle: 2.55 },
-  { id: 'hubs' as const, rx: 268, ry: 106, tilt: 0.12, speed: 0.21, baseAngle: -0.58 },
-  { id: 'docks' as const, rx: 278, ry: 100, tilt: 0.03, speed: 0.21, baseAngle: 0.98 },
+interface OrbitSpec {
+  id: 'routes' | 'hubs' | 'docks';
+  rx: number;
+  rz: number;
+  tiltX: number;
+  tiltZ: number;
+  speed: number;
+  baseAngle: number;
+  alignAngle: number;
+  color: string;
+}
+
+const ORBIT_SPECS: OrbitSpec[] = [
+  // Planet 1: Inner, fastest — Routes
+  {
+    id: 'routes',
+    rx: 208,
+    rz: 138,
+    tiltX: 0.34,
+    tiltZ: -0.15,
+    speed: 0.42,
+    baseAngle: 2.55,
+    alignAngle: 2.65,
+    color: '#00D8FF',
+  },
+  // Planet 2: Middle — Hubs (Saturn-style ringed world)
+  {
+    id: 'hubs',
+    rx: 294,
+    rz: 184,
+    tiltX: 0.3,
+    tiltZ: 0.14,
+    speed: 0.27,
+    baseAngle: -0.45,
+    alignAngle: -0.52,
+    color: '#A78BFA',
+  },
+  // Planet 3: Outer, widest — Docks
+  {
+    id: 'docks',
+    rx: 378,
+    rz: 222,
+    tiltX: 0.26,
+    tiltZ: -0.05,
+    speed: 0.19,
+    baseAngle: 0.92,
+    alignAngle: 0.78,
+    color: '#00E58F',
+  },
 ];
 
+const FOCAL = 780;
+
+function project3D(
+  theta: number,
+  spec: OrbitSpec,
+  scaleFactor: number,
+  cx: number,
+  cy: number
+) {
+  const rx = spec.rx * scaleFactor;
+  const rz = spec.rz * scaleFactor;
+  const lx = rx * Math.cos(theta);
+  const lz = rz * Math.sin(theta);
+
+  // Tilt around X axis (vertical opening)
+  const y1 = -lz * Math.sin(spec.tiltX);
+  const z1 = lz * Math.cos(spec.tiltX);
+
+  // Tilt around Z axis (inclined plane)
+  const x = lx * Math.cos(spec.tiltZ) - y1 * Math.sin(spec.tiltZ);
+  const y = lx * Math.sin(spec.tiltZ) + y1 * Math.cos(spec.tiltZ);
+  const z = z1;
+
+  const persp = FOCAL / (FOCAL + z);
+  return {
+    sx: cx + x * persp,
+    sy: cy + y * persp,
+    z,
+    persp,
+  };
+}
+
+function buildSplitOrbitPaths(
+  spec: OrbitSpec,
+  scaleFactor: number,
+  cx: number,
+  cy: number
+): { backD: string; frontD: string } {
+  const steps = 96;
+  const backParts: string[] = [];
+  const frontParts: string[] = [];
+
+  for (let i = 0; i < steps; i += 1) {
+    const t0 = (i / steps) * Math.PI * 2;
+    const t1 = ((i + 1) / steps) * Math.PI * 2;
+    const p0 = project3D(t0, spec, scaleFactor, cx, cy);
+    const p1 = project3D(t1, spec, scaleFactor, cx, cy);
+    const seg = `M${p0.sx.toFixed(1)} ${p0.sy.toFixed(1)}L${p1.sx.toFixed(1)} ${p1.sy.toFixed(1)}`;
+    if ((p0.z + p1.z) * 0.5 >= 0) {
+      backParts.push(seg);
+    } else {
+      frontParts.push(seg);
+    }
+  }
+  return { backD: backParts.join(''), frontD: frontParts.join('') };
+}
+
 const CHIP_TONE_CLASSES: Record<SolarPlanetData['chipTone'], string> = {
-  cyan: 'border-[#00D8FF]/50 bg-[#04081A]/90 text-[#00D8FF]',
-  violet: 'border-[#A78BFA]/55 bg-[#04081A]/90 text-[#C4B5FD]',
-  emerald: 'border-[#00E58F]/50 bg-[#04081A]/90 text-[#00E58F]',
-  amber: 'border-[#FF8C1A]/55 bg-[#04081A]/90 text-[#FFB366]',
-  red: 'border-[#EF4444]/65 bg-[#04081A]/92 text-[#FCA5A5] animate-pulse',
+  cyan: 'border-[#00D8FF]/55 bg-[#020512]/88 text-[#67E8F9]',
+  violet: 'border-[#A78BFA]/55 bg-[#020512]/88 text-[#DDD6FE]',
+  emerald: 'border-[#00E58F]/55 bg-[#020512]/88 text-[#6EE7B7]',
+  amber: 'border-[#FF8C1A]/60 bg-[#020512]/90 text-[#FDBA74]',
+  red: 'border-[#EF4444]/70 bg-[#020512]/92 text-[#FCA5A5] animate-pulse',
 };
 
-function PlanetIcon({ id }: { id: SolarPlanetData['id'] }) {
-  if (id === 'routes') return <Route className="h-5 w-5 text-[#E0F2FE]" />;
-  if (id === 'hubs') return <WarehouseIcon className="h-5 w-5 text-[#EDE9FE]" />;
-  return <DockDoorIcon className="h-5 w-5 text-[#D1FAE5]" />;
+function PlanetSphereVisual({
+  id,
+  shadeRef,
+  sizePx,
+}: {
+  id: SolarPlanetData['id'];
+  shadeRef: (el: HTMLDivElement | null) => void;
+  sizePx: number;
+}) {
+  if (id === 'routes') {
+    // Ocean Blue / Electric Cyan world with swirling latitude bands + truck satellite
+    return (
+      <div className="relative" style={{ width: sizePx, height: sizePx }}>
+        {/* Atmospheric glow halo */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-2 rounded-full opacity-70"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(0,216,255,0.45) 36%, rgba(30,107,255,0.18) 60%, transparent 74%)',
+          }}
+        />
+        {/* Planet body */}
+        <div
+          className="relative w-full h-full rounded-full overflow-hidden border border-[#67E8F9]/55 shadow-[0_0_24px_rgba(0,216,255,0.45)] flex items-center justify-center"
+          style={{
+            background:
+              'radial-gradient(circle at 38% 35%, #38BDF8 0%, #1E6BFF 44%, #0B2C7A 78%, #030B24 100%)',
+          }}
+        >
+          {/* Swirling latitude route bands */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 64 64"
+            className="pointer-events-none absolute inset-0 w-full h-full opacity-50 nexus-meridian-spin"
+          >
+            <ellipse cx="32" cy="20" rx="28" ry="6" fill="none" stroke="#67E8F9" strokeWidth="1.2" strokeDasharray="8 5" />
+            <ellipse cx="32" cy="32" rx="31" ry="8" fill="none" stroke="#BAE6FD" strokeWidth="1.4" strokeDasharray="12 6" />
+            <ellipse cx="32" cy="45" rx="26" ry="5.5" fill="none" stroke="#38BDF8" strokeWidth="1.1" strokeDasharray="6 5" />
+          </svg>
+          {/* Dynamic Sun-facing 3D crescent shading */}
+          <div
+            ref={shadeRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-full"
+          />
+          <Route className="relative z-10 h-5 w-5 text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.65)]" />
+        </div>
+        {/* Orbiting glowing truck-satellite dot */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-3.5 nexus-sat-orbit"
+        >
+          <span
+            className="absolute left-1/2 -top-0.5 -translate-x-1/2 h-2 w-2 rounded-full bg-[#67E8F9]"
+            style={{ boxShadow: '0 0 10px #00D8FF' }}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (id === 'hubs') {
+    // Violet / Indigo Saturn-style double-ringed planet with front/back ring layering + tiny moons
+    return (
+      <div className="relative flex items-center justify-center" style={{ width: sizePx, height: sizePx }}>
+        {/* Atmospheric glow halo */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-2.5 rounded-full opacity-65"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(167,139,250,0.42) 34%, rgba(124,58,237,0.18) 58%, transparent 74%)',
+          }}
+        />
+        {/* Back half of Saturn double planetary ring */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-0"
+          style={{
+            width: sizePx * 1.9,
+            height: sizePx * 0.66,
+            transform: 'translate(-50%, -50%) rotate(-18deg)',
+            clipPath: 'inset(0 0 50% 0)',
+          }}
+        >
+          <div className="absolute inset-0 rounded-[50%] border-[3px] border-[#C4B5FD]/55" />
+          <div className="absolute inset-[5px] rounded-[50%] border border-[#67E8F9]/55" />
+        </div>
+
+        {/* Planet sphere */}
+        <div
+          className="relative z-10 w-full h-full rounded-full overflow-hidden border border-[#C4B5FD]/60 shadow-[0_0_24px_rgba(124,58,237,0.48)] flex items-center justify-center"
+          style={{
+            background:
+              'radial-gradient(circle at 40% 35%, #DDD6FE 0%, #8B5CF6 36%, #4C1D95 72%, #1E0B3D 100%)',
+          }}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 64 64"
+            className="pointer-events-none absolute inset-0 w-full h-full opacity-40"
+          >
+            <ellipse cx="32" cy="22" rx="30" ry="5" fill="none" stroke="#67E8F9" strokeWidth="2.2" />
+            <ellipse cx="32" cy="36" rx="32" ry="6" fill="none" stroke="#C4B5FD" strokeWidth="2.5" />
+            <ellipse cx="32" cy="48" rx="25" ry="4" fill="none" stroke="#A78BFA" strokeWidth="1.6" />
+          </svg>
+          <div
+            ref={shadeRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-full"
+          />
+          <WarehouseIcon className="relative z-10 h-5 w-5 text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.65)]" />
+        </div>
+
+        {/* Front half of Saturn double planetary ring */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-1/2 z-20"
+          style={{
+            width: sizePx * 1.9,
+            height: sizePx * 0.66,
+            transform: 'translate(-50%, -50%) rotate(-18deg)',
+            clipPath: 'inset(50% 0 0 0)',
+          }}
+        >
+          <div
+            className="absolute inset-0 rounded-[50%] border-[3px] border-[#C4B5FD]/80"
+            style={{ boxShadow: '0 0 12px rgba(167,139,250,0.5)' }}
+          />
+          <div className="absolute inset-[5px] rounded-[50%] border border-[#67E8F9]/75" />
+        </div>
+
+        {/* Tiny hub moons */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-4 nexus-sat-orbit-slow z-30"
+        >
+          <span
+            className="absolute right-1 top-1/4 h-1.5 w-1.5 rounded-full bg-[#DDD6FE]"
+            style={{ boxShadow: '0 0 8px #C4B5FD' }}
+          />
+          <span
+            className="absolute left-1 bottom-1/4 h-1.5 w-1.5 rounded-full bg-[#67E8F9]"
+            style={{ boxShadow: '0 0 8px #00D8FF' }}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Planet 3: Emerald / Amber tech-world with latitude grid lines + bay-shuttle node
+  return (
+    <div className="relative" style={{ width: sizePx, height: sizePx }}>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-2 rounded-full opacity-70"
+        style={{
+          background:
+            'radial-gradient(circle, rgba(0,229,143,0.42) 34%, rgba(255,140,26,0.2) 60%, transparent 74%)',
+        }}
+      />
+      <div
+        className="relative w-full h-full rounded-full overflow-hidden border border-[#6EE7B7]/60 shadow-[0_0_24px_rgba(0,229,143,0.45)] flex items-center justify-center"
+        style={{
+          background:
+            'radial-gradient(circle at 38% 34%, #6EE7B7 0%, #059669 44%, #064E3B 78%, #021C16 100%)',
+        }}
+      >
+        {/* Subtle glowing latitude/longitude tech grid */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 64 64"
+          className="pointer-events-none absolute inset-0 w-full h-full opacity-45"
+        >
+          <ellipse cx="32" cy="32" rx="30" ry="12" fill="none" stroke="#FDE68A" strokeWidth="1" />
+          <ellipse cx="32" cy="32" rx="14" ry="30" fill="none" stroke="#6EE7B7" strokeWidth="1" />
+          <line x1="2" y1="32" x2="62" y2="32" stroke="#FBBF24" strokeWidth="0.9" strokeDasharray="4 3" />
+        </svg>
+        <div
+          ref={shadeRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-full"
+        />
+        <DockDoorIcon className="relative z-10 h-5 w-5 text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.65)]" />
+      </div>
+      {/* Orbiting bay-shuttle node */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-3.5 nexus-sat-orbit-slow"
+      >
+        <span
+          className="absolute left-1/2 -bottom-0.5 -translate-x-1/2 h-2 w-2 rounded-full bg-[#FBBF24]"
+          style={{ boxShadow: '0 0 10px #FF8C1A' }}
+        />
+      </div>
+    </div>
+  );
 }
 
 export const SolarOrbitalStage = memo(function SolarOrbitalStage({
@@ -53,45 +347,64 @@ export const SolarOrbitalStage = memo(function SolarOrbitalStage({
   hubsData,
   docksData,
   orbiting,
-  viewAsCards,
-  boomNonce,
-  isSimulating,
+  simStage,
+  simNonce,
   solveMs,
   onSimulate,
 }: SolarOrbitalStageProps) {
   const planets = [routesData, hubsData, docksData];
   const stageRef = useRef<HTMLDivElement | null>(null);
   const planetRefs = useRef<Array<HTMLDivElement | null>>([null, null, null]);
-  const ambientLineRefs = useRef<Array<SVGLineElement | null>>([null, null, null]);
-  const beamLineRefs = useRef<Array<SVGLineElement | null>>([null, null, null]);
+  const shadeRefs = useRef<Array<HTMLDivElement | null>>([null, null, null]);
+  const backOrbitRefs = useRef<Array<SVGPathElement | null>>([null, null, null]);
+  const frontOrbitRefs = useRef<Array<SVGPathElement | null>>([null, null, null]);
+  const beamRefs = useRef<Array<SVGLineElement | null>>([null, null, null]);
+  const trailRefs = useRef<Array<SVGPolylineElement | null>>([null, null, null]);
+  const alignTriRef = useRef<SVGPolygonElement | null>(null);
 
-  const hoverPausedRef = useRef(false);
+  const trailsBufRef = useRef<Array<Array<{ x: number; y: number }>>>([[], [], []]);
+  const hoverIdxRef = useRef<number | null>(null);
   const orbitingRef = useRef(orbiting);
   orbitingRef.current = orbiting;
+  const simStageRef = useRef<SolarSimStage>(simStage);
+  simStageRef.current = simStage;
 
   const anglesRef = useRef<number[]>(ORBIT_SPECS.map((s) => s.baseAngle));
-  const boostRef = useRef<number>(0);
+  const [stageSize, setStageSize] = useState({ w: 920, h: 430 });
 
-  const [boomActive, setBoomActive] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-
-  // Trigger BOOM shockwave + beam flash + momentary orbit speed-up
   useEffect(() => {
-    if (boomNonce === 0) return;
-    setBoomActive(true);
-    setExpanded(true);
-    boostRef.current = 1.0;
+    const el = stageRef.current;
+    if (!el) return;
+    const update = () => {
+      setStageSize({
+        w: Math.max(300, el.clientWidth),
+        h: Math.max(300, el.clientHeight),
+      });
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
-    const timer = window.setTimeout(() => {
-      setBoomActive(false);
-    }, 1150);
-    return () => window.clearTimeout(timer);
-  }, [boomNonce]);
+  const isMobile = stageSize.w < 640;
+  const scaleFactor = Math.min(1.06, Math.max(0.39, stageSize.w / 880));
+  const sunSize = isMobile ? 108 : Math.round(Math.min(156, Math.max(122, stageSize.w * 0.165)));
+  const planetSize = isMobile ? 48 : 62;
 
-  // 60fps lightweight orbital loop updating DOM transforms & SVG line endpoints directly
+  // Rebuild split back/front 3D orbit SVG paths whenever stage resizes
   useEffect(() => {
-    if (viewAsCards) return;
+    const cx = stageSize.w * 0.5;
+    const cy = stageSize.h * 0.5;
+    ORBIT_SPECS.forEach((spec, idx) => {
+      const { backD, frontD } = buildSplitOrbitPaths(spec, scaleFactor, cx, cy);
+      backOrbitRefs.current[idx]?.setAttribute('d', backD);
+      frontOrbitRefs.current[idx]?.setAttribute('d', frontD);
+    });
+  }, [stageSize, scaleFactor]);
 
+  // 60fps true 3D orbital projection loop (direct DOM updates, zero React re-renders)
+  useEffect(() => {
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -99,460 +412,440 @@ export const SolarOrbitalStage = memo(function SolarOrbitalStage({
     let raf = 0;
     let lastTs = performance.now();
 
-    const layoutPlanets = (dtSec: number) => {
-      const stage = stageRef.current;
-      if (!stage) return;
-      const w = stage.clientWidth;
-      const h = stage.clientHeight;
-      if (w < 640) return; // Mobile uses clean arc layout
-
-      const cx = w * 0.5;
-      const cy = h * 0.5;
-      const scaleFactor = Math.min(1.06, Math.max(0.72, w / 820));
-
-      // Decay momentary BOOM orbit boost smoothly over ~1s
-      if (boostRef.current > 0) {
-        boostRef.current = Math.max(0, boostRef.current - dtSec * 0.95);
-      }
-
-      const canMove = !prefersReducedMotion && orbitingRef.current && !hoverPausedRef.current;
-      const speedMul = 1 + boostRef.current * 4.2;
-
-      ORBIT_SPECS.forEach((spec, idx) => {
-        if (canMove) {
-          anglesRef.current[idx] += spec.speed * dtSec * speedMul;
-        }
-        const theta = anglesRef.current[idx];
-        const rx = spec.rx * scaleFactor;
-        const ry = spec.ry * scaleFactor;
-
-        const lx = rx * Math.cos(theta);
-        const ly = ry * Math.sin(theta);
-
-        // Apply orbital plane tilt
-        const cosT = Math.cos(spec.tilt);
-        const sinT = Math.sin(spec.tilt);
-        const x = cx + lx * cosT - ly * sinT;
-        const y = cy + lx * sinT + ly * cosT;
-
-        // Depth scaling: sin(theta) > 0 means front half of ellipse
-        const depth = Math.sin(theta);
-        const pScale = 0.9 + depth * 0.13;
-        const pOpacity = 0.84 + depth * 0.16;
-        const pZ = depth >= 0 ? 30 : 10;
-
-        const el = planetRefs.current[idx];
-        if (el) {
-          el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${pScale.toFixed(3)})`;
-          el.style.opacity = pOpacity.toFixed(3);
-          el.style.zIndex = String(pZ);
-        }
-
-        const amb = ambientLineRefs.current[idx];
-        if (amb) {
-          amb.setAttribute('x1', cx.toFixed(1));
-          amb.setAttribute('y1', cy.toFixed(1));
-          amb.setAttribute('x2', x.toFixed(1));
-          amb.setAttribute('y2', y.toFixed(1));
-        }
-
-        const beam = beamLineRefs.current[idx];
-        if (beam) {
-          beam.setAttribute('x1', cx.toFixed(1));
-          beam.setAttribute('y1', cy.toFixed(1));
-          beam.setAttribute('x2', x.toFixed(1));
-          beam.setAttribute('y2', y.toFixed(1));
-        }
-      });
-    };
-
-    const tick = (ts: number) => {
+    const step = (ts: number) => {
       const dtSec = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
       lastTs = ts;
-      layoutPlanets(dtSec);
-      raf = requestAnimationFrame(tick);
+      const el = stageRef.current;
+      if (!el) return;
+
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const sFactor = Math.min(1.06, Math.max(0.39, w / 880));
+
+      const stageState = simStageRef.current;
+      const isWarp = stageState === 'warp';
+      const isSettle = stageState === 'settle';
+      const isIgnite = stageState === 'ignition';
+      const isShock = stageState === 'shockwave';
+
+      const hoverSlow = hoverIdxRef.current !== null ? 0.12 : 1;
+      const speedMul = isWarp
+        ? 5.4
+        : isShock
+          ? 2.2
+          : isIgnite
+            ? 1.5
+            : isSettle
+              ? 1.35
+              : 1;
+
+      const points: Array<{ sx: number; sy: number }> = [];
+
+      ORBIT_SPECS.forEach((spec, idx) => {
+        if (!prefersReducedMotion) {
+          if (isWarp) {
+            anglesRef.current[idx] += spec.speed * dtSec * speedMul;
+          } else if (isSettle) {
+            // Smooth pull toward aligned crisp angles
+            const cur = anglesRef.current[idx];
+            anglesRef.current[idx] = cur + spec.speed * dtSec * speedMul * 0.65;
+          } else if (orbitingRef.current) {
+            anglesRef.current[idx] += spec.speed * dtSec * speedMul * hoverSlow;
+          }
+        }
+
+        const p = project3D(anglesRef.current[idx], spec, sFactor, cx, cy);
+        points.push({ sx: p.sx, sy: p.sy });
+
+        // Depth occlusion: z < 0 is in front of Sun (zIndex 30), z >= 0 is behind (zIndex 10)
+        const inFront = p.z < 0;
+        const pScale = Math.min(1.18, Math.max(0.76, p.persp * 1.02));
+        const pOpacity = inFront ? 1 : Math.max(0.68, 0.9 - p.z / 700);
+        const pBrightness = inFront ? 1.06 : Math.max(0.74, 0.92 - p.z / 900);
+
+        const pEl = planetRefs.current[idx];
+        if (pEl) {
+          pEl.style.transform = `translate3d(${p.sx.toFixed(1)}px, ${p.sy.toFixed(1)}px, 0) translate(-50%, -50%) scale(${pScale.toFixed(3)})`;
+          pEl.style.zIndex = inFront ? '30' : '10';
+          pEl.style.opacity = pOpacity.toFixed(3);
+          pEl.style.filter = `brightness(${pBrightness.toFixed(2)})`;
+        }
+
+        // Dynamic Sun-facing 3D crescent lighting shading
+        const shadeEl = shadeRefs.current[idx];
+        if (shadeEl) {
+          const dx = cx - p.sx;
+          const dy = cy - p.sy;
+          const len = Math.max(1, Math.hypot(dx, dy));
+          const nx = dx / len;
+          const ny = dy / len;
+          const hx = 50 + nx * 38;
+          const hy = 50 + ny * 38;
+          shadeEl.style.background = `radial-gradient(circle at ${hx.toFixed(0)}% ${hy.toFixed(0)}%, rgba(255,250,230,0.42) 0%, rgba(255,220,145,0.12) 28%, rgba(2,5,18,0.22) 58%, rgba(2,5,18,0.78) 94%)`;
+        }
+
+        // Energy beam from Sun to planet (Stage 2)
+        const beamEl = beamRefs.current[idx];
+        if (beamEl) {
+          beamEl.setAttribute('x1', cx.toFixed(1));
+          beamEl.setAttribute('y1', cy.toFixed(1));
+          beamEl.setAttribute('x2', p.sx.toFixed(1));
+          beamEl.setAttribute('y2', p.sy.toFixed(1));
+        }
+
+        // Curved comet warp trail buffer (Stage 3)
+        const buf = trailsBufRef.current[idx];
+        if (isWarp || isShock) {
+          buf.push({ x: p.sx, y: p.sy });
+          if (buf.length > 14) buf.shift();
+        } else if (buf.length > 0) {
+          buf.shift();
+        }
+        const trailEl = trailRefs.current[idx];
+        if (trailEl) {
+          trailEl.setAttribute(
+            'points',
+            buf.map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ')
+          );
+          trailEl.style.opacity = isWarp ? '0.85' : isShock ? '0.45' : '0';
+        }
+      });
+
+      // Pulsing alignment triangle linking all 3 planets during Stage 3 warp
+      if (alignTriRef.current && points.length === 3) {
+        alignTriRef.current.setAttribute(
+          'points',
+          points.map((pt) => `${pt.sx.toFixed(1)},${pt.sy.toFixed(1)}`).join(' ')
+        );
+      }
+
+      raf = requestAnimationFrame(step);
     };
 
-    layoutPlanets(0);
-    if (!prefersReducedMotion) {
-      raf = requestAnimationFrame(tick);
-    }
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
-    const onResize = () => layoutPlanets(0);
-    window.addEventListener('resize', onResize);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener('resize', onResize);
-    };
-  }, [viewAsCards]);
-
-  // Accessible static card grid fallback ("View as Cards")
-  if (viewAsCards) {
-    return (
-      <div className="w-full max-w-4xl mx-auto space-y-4">
-        <div className="flex justify-center">
-          <button
-            type="button"
-            onClick={onSimulate}
-            disabled={isSimulating}
-            className="inline-flex items-center gap-2.5 h-11 rounded-full border border-[#00D8FF]/55 bg-gradient-to-r from-[#0B2C7A] via-[#1E6BFF] to-[#7C3AED] px-6 font-mono text-[11.5px] font-bold tracking-[0.06em] text-white shadow-[0_0_28px_rgba(0,216,255,0.45)] hover:brightness-110 transition-all cursor-pointer disabled:opacity-65"
-          >
-            <Sparkles className={cn('h-4 w-4 text-[#00D8FF]', isSimulating && 'animate-spin')} />
-            <span>
-              {isSimulating
-                ? 'SIMULATING...'
-                : solveMs !== null
-                  ? `SIMULATE AGAIN · ${solveMs} ms`
-                  : 'NEXUS · TAP TO SIMULATE'}
-            </span>
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-          {planets.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={p.onClick}
-              className="nexus-role-pill-3d nexus-glass-panel rounded-2xl border p-4 text-left flex flex-col items-center gap-2.5 cursor-pointer"
-              style={{
-                borderColor: expanded ? `${p.accentHex}99` : `${p.accentHex}55`,
-                boxShadow: expanded
-                  ? `0 0 28px -8px ${p.glowRgba}`
-                  : `0 16px 32px -18px ${p.glowRgba}`,
-              }}
-            >
-              <div
-                className="h-14 w-14 rounded-full flex items-center justify-center border border-white/25"
-                style={{
-                  background: p.orbBg,
-                  boxShadow: `0 0 24px -4px ${p.glowRgba}`,
-                }}
-              >
-                <PlanetIcon id={p.id} />
-              </div>
-              <div className="font-display text-[16px] font-bold text-[var(--ink-primary)]">
-                {p.title}
-              </div>
-              <span
-                className={cn(
-                  'rounded-full border px-2.5 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums',
-                  CHIP_TONE_CLASSES[p.chipTone]
-                )}
-              >
-                {p.chip}
-              </span>
-              {expanded && (
-                <span className="rounded-full border border-[#00E58F]/40 bg-[#00E58F]/12 px-2 py-0.5 font-mono text-[9.5px] font-semibold text-[#00E58F]">
-                  {p.deltaText}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  // Render Core NEXUS Orb (shared between desktop stage & mobile arc)
-  const renderCoreOrb = (compact = false) => (
-    <div
-      className={cn(
-        'relative flex items-center justify-center',
-        compact ? 'w-[152px] h-[152px]' : 'w-[192px] h-[192px]'
-      )}
-      style={{ perspective: '900px' }}
-    >
-      {/* 3 Counter-Rotating Tilted Neon Gyro Rings (pointer-events-none) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-[-14px] rounded-full border border-[#00D8FF]/55 nexus-gyro-ring-1"
-        style={{ boxShadow: '0 0 18px rgba(0,216,255,0.28)' }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-[-24px] rounded-full border border-[#1E6BFF]/50 nexus-gyro-ring-2"
-        style={{ boxShadow: '0 0 20px rgba(30,107,255,0.26)' }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-[-6px] rounded-full border border-[#7C3AED]/55 nexus-gyro-ring-3"
-        style={{ boxShadow: '0 0 18px rgba(124,58,237,0.32)' }}
-      />
-
-      {/* BOOM Expanding Radial Shockwave Rings (Cyan -> Violet -> Emerald) */}
-      {boomActive && (
-        <div
-          key={`boom-${boomNonce}`}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-        >
-          <span
-            className="absolute left-1/2 top-1/2 h-[140px] w-[140px] rounded-full border-2 border-[#00D8FF] nexus-shockwave-ring"
-            style={{ boxShadow: '0 0 28px rgba(0,216,255,0.8)' }}
-          />
-          <span
-            className="absolute left-1/2 top-1/2 h-[140px] w-[140px] rounded-full border-2 border-[#7C3AED] nexus-shockwave-ring"
-            style={{
-              animationDelay: '120ms',
-              boxShadow: '0 0 28px rgba(124,58,237,0.8)',
-            }}
-          />
-          <span
-            className="absolute left-1/2 top-1/2 h-[140px] w-[140px] rounded-full border-2 border-[#00E58F] nexus-shockwave-ring"
-            style={{
-              animationDelay: '240ms',
-              boxShadow: '0 0 28px rgba(0,229,143,0.8)',
-            }}
-          />
-        </div>
-      )}
-
-      {/* Luminous Interactive Core Button */}
-      <button
-        type="button"
-        onClick={onSimulate}
-        disabled={isSimulating}
-        aria-label="Run Joint Quantum-Inspired Simulation"
-        className={cn(
-          'relative z-20 rounded-full border border-[#00D8FF]/70 flex flex-col items-center justify-center text-center cursor-pointer transition-transform hover:scale-105 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#00D8FF]',
-          compact ? 'w-[126px] h-[126px]' : 'w-[144px] h-[144px]',
-          boomActive ? 'nexus-orb-flare' : 'nexus-orb-breathe'
-        )}
-        style={{
-          background:
-            'radial-gradient(circle at 38% 32%, rgba(0,216,255,0.92) 0%, rgba(30,107,255,0.82) 32%, rgba(11,20,52,0.96) 72%, rgba(4,8,26,0.99) 100%)',
-        }}
-      >
-        {/* Inner Rotating Wireframe SVG Meridian Sphere */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 120 120"
-          className="pointer-events-none absolute inset-1 w-[calc(100%-8px)] h-[calc(100%-8px)] opacity-40 nexus-meridian-spin"
-        >
-          <circle cx="60" cy="60" r="54" fill="none" stroke="#BAE6FD" strokeWidth="0.9" />
-          <ellipse cx="60" cy="60" rx="54" ry="22" fill="none" stroke="#00D8FF" strokeWidth="0.8" />
-          <ellipse cx="60" cy="60" rx="22" ry="54" fill="none" stroke="#38BDF8" strokeWidth="0.8" />
-          <ellipse
-            cx="60"
-            cy="60"
-            rx="42"
-            ry="54"
-            fill="none"
-            stroke="#A78BFA"
-            strokeWidth="0.7"
-            transform="rotate(35 60 60)"
-          />
-        </svg>
-
-        <span className="relative z-10 font-display font-bold text-[19px] sm:text-[22px] tracking-[0.08em] text-white drop-shadow-[0_0_12px_rgba(0,216,255,0.8)]">
-          NEXUS
-        </span>
-        <span className="relative z-10 mt-1 rounded-full bg-[#04081A]/65 border border-[#00D8FF]/45 px-2 py-0.5 font-mono text-[8.5px] font-semibold tracking-[0.08em] text-[#BAE6FD]">
-          {isSimulating ? 'SOLVING...' : 'TAP TO SIMULATE'}
-        </span>
-      </button>
-    </div>
-  );
-
-  // Render Orbiting Planet Node Button
-  const renderPlanetNode = (p: SolarPlanetData, compact = false) => (
-    <button
-      type="button"
-      onClick={p.onClick}
-      onFocus={() => {
-        hoverPausedRef.current = true;
-      }}
-      onBlur={() => {
-        hoverPausedRef.current = false;
-      }}
-      className="group relative flex flex-col items-center gap-1.5 cursor-pointer focus:outline-none"
-    >
-      {/* Floating Post-BOOM Delta Badge */}
-      {expanded && (
-        <span className="pointer-events-none mb-0.5 whitespace-nowrap rounded-full border border-[#00E58F]/55 bg-[#04081A]/95 px-2 py-0.5 font-mono text-[9px] font-semibold text-[#00E58F] shadow-[0_0_14px_rgba(0,229,143,0.35)]">
-          {p.deltaText}
-        </span>
-      )}
-
-      {/* Glowing 3D Circular Planet Orb */}
-      <div
-        className={cn(
-          'rounded-full border border-white/30 flex items-center justify-center transition-all duration-300 group-hover:scale-110 group-focus-visible:ring-2 group-focus-visible:ring-[#00D8FF]',
-          compact ? 'h-14 w-14' : 'h-[68px] w-[68px]'
-        )}
-        style={{
-          background: p.orbBg,
-          boxShadow: expanded
-            ? `0 0 34px 2px ${p.glowRgba}, inset 0 2px 10px rgba(255,255,255,0.35)`
-            : `0 0 22px -2px ${p.glowRgba}, inset 0 2px 8px rgba(255,255,255,0.28)`,
-        }}
-      >
-        <PlanetIcon id={p.id} />
-      </div>
-
-      {/* Crisp Upright Label + Live Metric Chip */}
-      <span className="font-display text-[13px] font-bold tracking-[-0.01em] text-[var(--ink-primary)] group-hover:text-[#00D8FF] transition-colors">
-        {p.title}
-      </span>
-      <span
-        className={cn(
-          'whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[9.5px] font-semibold tabular-nums backdrop-blur-md shadow-lg',
-          CHIP_TONE_CLASSES[p.chipTone]
-        )}
-      >
-        {p.chip}
-      </span>
-    </button>
-  );
+  const showBeams = simStage === 'shockwave' || simStage === 'warp';
+  const showWarp = simStage === 'warp';
+  const showShockwaves = simStage === 'shockwave';
+  const showDeltas = solveMs !== null && (simStage === 'settle' || simStage === 'idle');
+  const brightRings = simStage === 'ignition' || simStage === 'shockwave' || simStage === 'warp';
 
   return (
     <div className="relative w-full">
-      {/* Desktop & Tablet 3D Solar-System Orbital Stage (>= 768px) */}
+      {/* Camera Zoom + Tilt Stage Container (Stage 1..4) */}
       <div
         ref={stageRef}
-        onMouseEnter={() => {
-          hoverPausedRef.current = true;
+        className="relative w-full max-w-[960px] h-[340px] sm:h-[420px] md:h-[450px] mx-auto transition-transform duration-700 ease-out"
+        style={{
+          perspective: '1100px',
+          transform:
+            simStage === 'ignition' || simStage === 'shockwave'
+              ? 'scale(1.06) rotateX(3deg)'
+              : simStage === 'warp'
+                ? 'scale(1.03) rotateX(-2deg)'
+                : 'scale(1)',
         }}
-        onMouseLeave={() => {
-          hoverPausedRef.current = false;
-        }}
-        className="hidden md:block relative w-full max-w-[900px] h-[360px] mx-auto"
       >
-        {/* Subtle Tilted Elliptical Orbital Guide Tracks (pointer-events-none) */}
+        {/* BACK HALF of 3D Orbit Rings (zIndex 5 — BEHIND the Sun!) */}
         <svg
           aria-hidden="true"
-          viewBox="0 0 900 360"
-          className="pointer-events-none absolute inset-0 w-full h-full overflow-visible"
+          width={stageSize.w}
+          height={stageSize.h}
+          className="pointer-events-none absolute inset-0 w-full h-full z-[5] overflow-visible"
         >
-          <ellipse
-            cx="450"
-            cy="180"
-            rx="288"
-            ry="96"
-            fill="none"
-            stroke="rgba(30,107,255,0.22)"
-            strokeWidth="1"
-            strokeDasharray="4 6"
-            transform="rotate(-5.2 450 180)"
-          />
-          <ellipse
-            cx="450"
-            cy="180"
-            rx="268"
-            ry="106"
-            fill="none"
-            stroke="rgba(124,58,237,0.22)"
-            strokeWidth="1"
-            strokeDasharray="4 6"
-            transform="rotate(6.9 450 180)"
-          />
-          <ellipse
-            cx="450"
-            cy="180"
-            rx="278"
-            ry="100"
-            fill="none"
-            stroke="rgba(0,229,143,0.18)"
-            strokeWidth="1"
-            strokeDasharray="3 6"
-            transform="rotate(1.7 450 180)"
-          />
-        </svg>
-
-        {/* Live Dashed SVG Energy Links & BOOM Beam Flash (pixel-locked to moving planets) */}
-        <svg
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 w-full h-full overflow-visible z-[15]"
-        >
-          {planets.map((p, idx) => (
-            <line
-              key={`amb-${p.id}`}
+          {ORBIT_SPECS.map((spec, idx) => (
+            <path
+              key={`back-${spec.id}`}
               ref={(el) => {
-                ambientLineRefs.current[idx] = el;
+                backOrbitRefs.current[idx] = el;
               }}
-              stroke={p.accentHex}
-              strokeOpacity="0.32"
-              strokeWidth="1.25"
-              strokeDasharray="4 5"
+              fill="none"
+              stroke={spec.color}
+              strokeOpacity={brightRings ? '0.62' : '0.24'}
+              strokeWidth={brightRings ? '1.8' : '1.1'}
+              strokeDasharray="5 5"
+              className="transition-all duration-300"
             />
           ))}
-          {boomActive &&
-            planets.map((p, idx) => (
+        </svg>
+
+        {/* Comet Warp Trails & Inter-Planet Alignment Triangle (zIndex 16) */}
+        <svg
+          aria-hidden="true"
+          width={stageSize.w}
+          height={stageSize.h}
+          className="pointer-events-none absolute inset-0 w-full h-full z-[16] overflow-visible"
+        >
+          {ORBIT_SPECS.map((spec, idx) => (
+            <polyline
+              key={`trail-${spec.id}`}
+              ref={(el) => {
+                trailRefs.current[idx] = el;
+              }}
+              fill="none"
+              stroke={spec.color}
+              strokeWidth="3.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="transition-opacity duration-300"
+              style={{
+                opacity: 0,
+                filter: `drop-shadow(0 0 8px ${spec.color})`,
+              }}
+            />
+          ))}
+
+          {showWarp && (
+            <polygon
+              ref={alignTriRef}
+              fill="rgba(0,216,255,0.06)"
+              stroke="#00D8FF"
+              strokeWidth="1.4"
+              strokeDasharray="6 4"
+              className="animate-pulse"
+              style={{ filter: 'drop-shadow(0 0 10px rgba(0,216,255,0.65))' }}
+            />
+          )}
+
+          {showBeams &&
+            ORBIT_SPECS.map((spec, idx) => (
               <line
-                key={`beam-${boomNonce}-${p.id}`}
+                key={`beam-${simNonce}-${spec.id}`}
                 ref={(el) => {
-                  beamLineRefs.current[idx] = el;
+                  beamRefs.current[idx] = el;
                 }}
-                stroke={p.accentHex}
+                stroke={spec.color}
                 strokeLinecap="round"
                 className="nexus-beam-flash"
-                style={{ filter: `drop-shadow(0 0 8px ${p.accentHex})` }}
+                style={{ filter: `drop-shadow(0 0 10px ${spec.color})` }}
               />
             ))}
         </svg>
 
-        {/* Center NEXUS Orb */}
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-20">
-          {renderCoreOrb(false)}
+        {/* Tilted 3D Solar Shockwave Rings (Stage 2: Gold -> Cyan -> Violet) */}
+        {showShockwaves && (
+          <div
+            key={`shock-${simNonce}`}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-[18]"
+            style={{ perspective: '900px' }}
+          >
+            <span
+              className="absolute left-1/2 top-1/2 h-[170px] w-[170px] rounded-full border-2 border-[#FBBF24] nexus-solar-shock-3d"
+              style={{ boxShadow: '0 0 32px rgba(251,191,36,0.85)' }}
+            />
+            <span
+              className="absolute left-1/2 top-1/2 h-[170px] w-[170px] rounded-full border-2 border-[#00D8FF] nexus-solar-shock-3d"
+              style={{
+                animationDelay: '130ms',
+                boxShadow: '0 0 32px rgba(0,216,255,0.85)',
+              }}
+            />
+            <span
+              className="absolute left-1/2 top-1/2 h-[170px] w-[170px] rounded-full border-2 border-[#A78BFA] nexus-solar-shock-3d"
+              style={{
+                animationDelay: '260ms',
+                boxShadow: '0 0 32px rgba(167,139,250,0.85)',
+              }}
+            />
+          </div>
+        )}
+
+        {/* CENTRAL NEXUS SUN (zIndex 20) */}
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[20]">
+          <div
+            className="relative flex items-center justify-center group"
+            style={{ width: sunSize + 54, height: sunSize + 54 }}
+          >
+            {/* Outer Animated Solar Corona Rays */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 rounded-full nexus-sun-corona transition-transform duration-300 group-hover:scale-110"
+              style={{
+                background:
+                  'conic-gradient(from 0deg, rgba(251,191,36,0.28), transparent 14%, rgba(0,216,255,0.26) 28%, transparent 42%, rgba(255,140,26,0.3) 56%, transparent 70%, rgba(124,58,237,0.24) 84%, transparent)',
+                filter: 'blur(12px)',
+              }}
+            />
+
+            {/* Electric-Cyan Outer Quantum Rim Ring */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute rounded-full border border-[#00D8FF]/65 transition-all duration-300 group-hover:border-[#00D8FF]"
+              style={{
+                width: sunSize + 20,
+                height: sunSize + 20,
+                boxShadow:
+                  simStage !== 'idle'
+                    ? '0 0 42px rgba(0,216,255,0.75), inset 0 0 22px rgba(251,191,36,0.45)'
+                    : '0 0 24px rgba(0,216,255,0.38)',
+              }}
+            />
+
+            {/* Interactive Radiant NEXUS Sun Core Button */}
+            <button
+              type="button"
+              onClick={onSimulate}
+              disabled={simStage !== 'idle'}
+              aria-label="Run Joint Quantum-Inspired Simulation"
+              style={{ width: sunSize, height: sunSize }}
+              className={cn(
+                'relative rounded-full overflow-hidden flex flex-col items-center justify-center text-center cursor-pointer transition-transform duration-300 hover:scale-105 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#FDE68A]',
+                simStage === 'ignition' || simStage === 'shockwave'
+                  ? 'nexus-orb-flare'
+                  : ''
+              )}
+            >
+              {/* Multi-layer Hot White-Gold -> Amber-Orange Plasma Core */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-full"
+                style={{
+                  background:
+                    'radial-gradient(circle at 42% 38%, #FFFBEB 0%, #FDE68A 18%, #F59E0B 48%, #EA580C 78%, #7C2D12 100%)',
+                  boxShadow:
+                    '0 0 60px rgba(251,191,36,0.68), 0 0 110px rgba(234,88,12,0.42), inset 0 0 26px rgba(255,251,235,0.65)',
+                }}
+              />
+              {/* Slowly Rotating Conic Granulation / Swirling Plasma Texture */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-[-12%] nexus-sun-plasma opacity-45 mix-blend-overlay"
+                style={{
+                  background:
+                    'conic-gradient(from 0deg, #FFFBEB, #EA580C, #FDE68A, #9A3412, #FBBF24, #EA580C, #FFFBEB)',
+                }}
+              />
+              {/* Subtle Quantum Dark Vignette for Crisp Wordmark Contrast */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-full"
+                style={{
+                  background:
+                    'radial-gradient(circle, rgba(15,23,42,0.55) 0%, rgba(15,23,42,0.18) 54%, transparent 82%)',
+                }}
+              />
+
+              <span className="relative z-10 font-display font-bold text-[19px] sm:text-[24px] tracking-[0.1em] text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.75)]">
+                NEXUS
+              </span>
+              <span className="relative z-10 mt-1 rounded-full bg-[#020512]/72 border border-[#FDE68A]/55 px-2 py-0.5 font-mono text-[7.5px] sm:text-[8.5px] font-bold tracking-[0.08em] text-[#FDE68A]">
+                {simStage !== 'idle' ? 'SIMULATING...' : 'TAP TO SIMULATE'}
+              </span>
+            </button>
+          </div>
         </div>
 
-        {/* 3 Revolving Planets */}
+        {/* FRONT HALF of 3D Orbit Rings (zIndex 25 — IN FRONT of the Sun!) */}
+        <svg
+          aria-hidden="true"
+          width={stageSize.w}
+          height={stageSize.h}
+          className="pointer-events-none absolute inset-0 w-full h-full z-[25] overflow-visible"
+        >
+          {ORBIT_SPECS.map((spec, idx) => (
+            <path
+              key={`front-${spec.id}`}
+              ref={(el) => {
+                frontOrbitRefs.current[idx] = el;
+              }}
+              fill="none"
+              stroke={spec.color}
+              strokeOpacity={brightRings ? '0.88' : '0.45'}
+              strokeWidth={brightRings ? '2.2' : '1.35'}
+              className="transition-all duration-300"
+              style={{
+                filter: brightRings ? `drop-shadow(0 0 6px ${spec.color})` : undefined,
+              }}
+            />
+          ))}
+        </svg>
+
+        {/* 3 REAL-3D ORBITING PLANETS (zIndex dynamically flips 10 behind Sun / 30 in front of Sun) */}
         {planets.map((p, idx) => (
           <div
             key={p.id}
             ref={(el) => {
               planetRefs.current[idx] = el;
             }}
+            onMouseEnter={() => {
+              hoverIdxRef.current = idx;
+            }}
+            onMouseLeave={() => {
+              if (hoverIdxRef.current === idx) hoverIdxRef.current = null;
+            }}
             className="absolute left-0 top-0 will-change-transform"
           >
-            {renderPlanetNode(p, false)}
+            <button
+              type="button"
+              onClick={p.onClick}
+              onFocus={() => {
+                hoverIdxRef.current = idx;
+              }}
+              onBlur={() => {
+                if (hoverIdxRef.current === idx) hoverIdxRef.current = null;
+              }}
+              className="group flex flex-col items-center gap-1 cursor-pointer focus:outline-none"
+            >
+              {/* Post-Simulation Floating Delta Badge */}
+              {showDeltas && (
+                <span className="pointer-events-none mb-0.5 whitespace-nowrap rounded-full border border-[#00E58F]/60 bg-[#020512]/92 px-2 py-0.5 font-mono text-[8.5px] sm:text-[9px] font-semibold text-[#6EE7B7] shadow-[0_0_12px_rgba(0,229,143,0.4)]">
+                  {p.deltaText}
+                </span>
+              )}
+
+              <PlanetSphereVisual
+                id={p.id}
+                sizePx={planetSize}
+                shadeRef={(el) => {
+                  shadeRefs.current[idx] = el;
+                }}
+              />
+
+              {/* Crisp Upright Planet Name + Live Chip */}
+              <span className="mt-0.5 font-display text-[12px] sm:text-[13px] font-bold text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)] group-hover:text-[#00D8FF] transition-colors">
+                {p.title}
+              </span>
+              <span
+                className={cn(
+                  'whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[8.5px] sm:text-[9.5px] font-semibold tabular-nums backdrop-blur-md shadow-lg',
+                  CHIP_TONE_CLASSES[p.chipTone]
+                )}
+              >
+                {p.chip}
+              </span>
+            </button>
           </div>
         ))}
       </div>
 
-      {/* Mobile Clean Arc Layout (< 768px) — zero clipping or overlap */}
-      <div className="md:hidden flex flex-col items-center gap-6 py-2">
-        {renderCoreOrb(true)}
-
-        <div className="relative w-full max-w-[360px] grid grid-cols-3 gap-2 pt-1">
-          {/* Subtle connecting arc */}
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 360 36"
-            className="pointer-events-none absolute -top-5 left-0 w-full h-9 opacity-45"
-          >
-            <path
-              d="M 55 32 Q 180 -6 305 32"
-              fill="none"
-              stroke="#00D8FF"
-              strokeWidth="1.2"
-              strokeDasharray="4 5"
-            />
-          </svg>
-
-          {planets.map((p, idx) => (
-            <div
-              key={p.id}
+      {/* Compact Stage Status / Solve Time Pill */}
+      {(simStage !== 'idle' || solveMs !== null) && (
+        <div className="flex justify-center -mt-1">
+          <div className="inline-flex items-center gap-2 rounded-full border border-[#00E58F]/45 bg-[#020512]/88 px-3 py-1 font-mono text-[10px] backdrop-blur-md">
+            <span
               className={cn(
-                'flex justify-center',
-                idx === 1 && 'translate-y-2'
+                'h-1.5 w-1.5 rounded-full',
+                simStage !== 'idle' ? 'bg-[#FBBF24] animate-ping' : 'bg-[#00E58F]'
               )}
-            >
-              {renderPlanetNode(p, true)}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Compact Post-BOOM Timing Pill */}
-      {solveMs !== null && (
-        <div className="mt-1 flex justify-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#00E58F]/40 bg-[#04081A]/85 px-3 py-1 font-mono text-[10px] text-[#00E58F] backdrop-blur-md">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#00E58F]" />
-            <span className="tabular-nums">Updated · {solveMs} ms</span>
+            />
+            <span className="tabular-nums text-[#6EE7B7] font-semibold">
+              {simStage === 'ignition'
+                ? 'Stage 1/4 · Solar Ignition'
+                : simStage === 'shockwave'
+                  ? 'Stage 2/4 · Shockwave & Energy Beams'
+                  : simStage === 'warp'
+                    ? 'Stage 3/4 · Warp Orbit & Alignment'
+                    : simStage === 'settle'
+                      ? `Stage 4/4 · Settled · ${solveMs ?? 0} ms`
+                      : `Updated · ${solveMs} ms`}
+            </span>
             <span className="text-[var(--ink-muted)]">·</span>
-            <span className="text-[var(--ink-secondary)]">Quantum-Inspired Sim</span>
+            <span className="text-[#BAE6FD]">Quantum-Inspired Sim</span>
           </div>
         </div>
       )}

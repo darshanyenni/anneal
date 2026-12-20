@@ -383,6 +383,76 @@
   transform: perspective(900px) rotateX(4deg) translateY(-4px);
 }
 
+@keyframes nexusSunPlasmaSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes nexusSunCoronaPulse {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.08) rotate(12deg);
+    opacity: 0.96;
+  }
+}
+
+@keyframes nexusSolarShock3D {
+  0% {
+    transform: translate(-50%, -50%) rotateX(70deg) scale(0.45);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(-50%, -50%) rotateX(70deg) scale(3.55);
+    opacity: 0;
+  }
+}
+
+@keyframes nexusSatSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes nexusSatSpinRev {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+.nexus-sun-plasma {
+  animation: nexusSunPlasmaSpin 28s linear infinite;
+}
+
+.nexus-sun-corona {
+  animation: nexusSunCoronaPulse 4.6s ease-in-out infinite;
+}
+
+.nexus-solar-shock-3d {
+  animation: nexusSolarShock3D 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.nexus-sat-orbit {
+  animation: nexusSatSpin 4.8s linear infinite;
+}
+
+.nexus-sat-orbit-slow {
+  animation: nexusSatSpinRev 7.2s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nexus-3d-grid-floor,
   .nexus-energy-connector,
@@ -393,7 +463,12 @@
   .nexus-orb-breathe,
   .nexus-orb-flare,
   .nexus-shockwave-ring,
-  .nexus-beam-flash {
+  .nexus-beam-flash,
+  .nexus-sun-plasma,
+  .nexus-sun-corona,
+  .nexus-solar-shock-3d,
+  .nexus-sat-orbit,
+  .nexus-sat-orbit-slow {
     animation: none;
   }
   .nexus-solver-trio-card:hover,
