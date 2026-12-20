@@ -242,7 +242,11 @@
 }
 
 .nexus-solver-trio-card:hover {
-  transform: perspective(1000px) rotateX(4deg) translateY(-6px);
+  transform: perspective(1000px) rotateX(4deg) rotateY(-2deg) translateY(-6px);
+}
+
+.nexus-solver-depth-inner {
+  transform: translateZ(16px);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -250,7 +254,8 @@
   .nexus-energy-connector {
     animation: none;
   }
-  .nexus-solver-trio-card:hover {
+  .nexus-solver-trio-card:hover,
+  .nexus-solver-depth-inner {
     transform: none;
   }
 }

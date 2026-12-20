@@ -115,6 +115,15 @@ export function AnnealHero() {
     (snapshot?.quantumSolution.kind === 'routing'
       ? snapshot.quantumSolution.totalDistanceKm
       : 428.5);
+  const classicalDistanceKm =
+    lastRoutingSummary?.classicalDistanceKm ??
+    (snapshot?.classicalSolution.kind === 'routing'
+      ? snapshot.classicalSolution.totalDistanceKm
+      : routeDistanceKm);
+  const routeSavedPct =
+    classicalDistanceKm > 0
+      ? Math.max(0, ((classicalDistanceKm - routeDistanceKm) / classicalDistanceKm) * 100)
+      : 0;
 
   const totalHubs = graph?.candidateHubs?.length ?? 14;
   const openHubs =
@@ -277,9 +286,14 @@ export function AnnealHero() {
             <button
               type="button"
               onClick={() => enterPortal('admin', { domain: 'routing', section: 'routing' })}
-              className="nexus-solver-trio-card nexus-glass-panel rounded-2xl border border-[#1E6BFF]/40 hover:border-[#00D8FF] p-5 text-left flex flex-col justify-between gap-3.5 shadow-[0_20px_45px_-16px_rgba(30,107,255,0.45)] cursor-pointer group"
+              className={cn(
+                'nexus-solver-trio-card nexus-glass-panel rounded-2xl border p-5 text-left flex flex-col justify-between gap-3.5 shadow-[0_20px_45px_-16px_rgba(30,107,255,0.45)] cursor-pointer group',
+                jointSolveMs !== null
+                  ? 'border-[#00D8FF]/75'
+                  : 'border-[#1E6BFF]/40 hover:border-[#00D8FF]'
+              )}
             >
-              <div className="flex items-start justify-between gap-3">
+              <div className="nexus-solver-depth-inner flex items-start justify-between gap-3">
                 <div>
                   <span className="inline-flex items-center rounded-full border border-[#1E6BFF]/45 bg-[#1E6BFF]/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#60A5FA]">
                     01 · ROUTE OPTIMIZATION
@@ -287,6 +301,9 @@ export function AnnealHero() {
                   <h2 className="mt-2 font-display text-lg font-bold text-[var(--ink-primary)] group-hover:text-[#00D8FF] transition-colors">
                     Multi-Stop Fleet Solver
                   </h2>
+                  <p className="mt-1 text-[11.5px] text-[var(--ink-secondary)] leading-snug">
+                    Minimize Visakhapatnam/AP fleet distance &amp; fuel cost across multi-stop loops.
+                  </p>
                 </div>
                 {/* Inline Isometric 3D Multi-Path Network SVG */}
                 <svg width="64" height="54" viewBox="0 0 64 54" className="shrink-0" aria-hidden="true">
@@ -299,7 +316,7 @@ export function AnnealHero() {
                 </svg>
               </div>
 
-              <div className="flex items-center justify-between pt-2.5 border-t border-[var(--border-hairline)] font-tabular">
+              <div className="nexus-solver-depth-inner flex items-center justify-between pt-2.5 border-t border-[var(--border-hairline)] font-tabular">
                 <div>
                   <div className="font-mono text-[9.5px] uppercase text-[var(--ink-muted)]">
                     Total Fleet Distance
@@ -308,6 +325,7 @@ export function AnnealHero() {
                     {routeDistanceKm.toFixed(1)} km{' '}
                     <span className="text-[11px] font-mono text-[var(--ink-secondary)]">
                       · {jointMetrics?.activeTrucks ?? activeTruckCount} trucks
+                      {routeSavedPct > 0.1 ? ` · −${routeSavedPct.toFixed(1)}%` : ''}
                     </span>
                   </div>
                 </div>
@@ -322,9 +340,14 @@ export function AnnealHero() {
             <button
               type="button"
               onClick={() => enterPortal('admin', { domain: 'warehouse', section: 'warehouse' })}
-              className="nexus-solver-trio-card nexus-glass-panel rounded-2xl border border-[#7C3AED]/45 hover:border-[#00D8FF] p-5 text-left flex flex-col justify-between gap-3.5 shadow-[0_20px_45px_-16px_rgba(124,58,237,0.45)] cursor-pointer group"
+              className={cn(
+                'nexus-solver-trio-card nexus-glass-panel rounded-2xl border p-5 text-left flex flex-col justify-between gap-3.5 shadow-[0_20px_45px_-16px_rgba(124,58,237,0.45)] cursor-pointer group',
+                jointSolveMs !== null
+                  ? 'border-[#C4B5FD]/75'
+                  : 'border-[#7C3AED]/45 hover:border-[#00D8FF]'
+              )}
             >
-              <div className="flex items-start justify-between gap-3">
+              <div className="nexus-solver-depth-inner flex items-start justify-between gap-3">
                 <div>
                   <span className="inline-flex items-center rounded-full border border-[#7C3AED]/45 bg-[#7C3AED]/18 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#C4B5FD]">
                     02 · WAREHOUSE ALLOCATION
@@ -332,6 +355,9 @@ export function AnnealHero() {
                   <h2 className="mt-2 font-display text-lg font-bold text-[var(--ink-primary)] group-hover:text-[#00D8FF] transition-colors">
                     3D Hub Load Lattice
                   </h2>
+                  <p className="mt-1 text-[11.5px] text-[var(--ink-secondary)] leading-snug">
+                    Balance regional hub utilization, storage capacities &amp; outage recovery.
+                  </p>
                 </div>
                 {/* Inline Isometric 3D Stacked Hub Cubes SVG */}
                 <svg width="64" height="54" viewBox="0 0 64 54" className="shrink-0" aria-hidden="true">
@@ -344,7 +370,7 @@ export function AnnealHero() {
                 </svg>
               </div>
 
-              <div className="flex items-center justify-between pt-2.5 border-t border-[var(--border-hairline)] font-tabular">
+              <div className="nexus-solver-depth-inner flex items-center justify-between pt-2.5 border-t border-[var(--border-hairline)] font-tabular">
                 <div>
                   <div className="font-mono text-[9.5px] uppercase text-[var(--ink-muted)]">
                     Active Hubs &amp; Peak Load
@@ -367,9 +393,14 @@ export function AnnealHero() {
             <button
               type="button"
               onClick={() => enterPortal('admin', { domain: 'scheduling', section: 'scheduling' })}
-              className="nexus-solver-trio-card nexus-glass-panel rounded-2xl border border-[#00E58F]/40 hover:border-[#00D8FF] p-5 text-left flex flex-col justify-between gap-3.5 shadow-[0_20px_45px_-16px_rgba(0,229,143,0.38)] cursor-pointer group"
+              className={cn(
+                'nexus-solver-trio-card nexus-glass-panel rounded-2xl border p-5 text-left flex flex-col justify-between gap-3.5 shadow-[0_20px_45px_-16px_rgba(0,229,143,0.38)] cursor-pointer group',
+                jointSolveMs !== null
+                  ? 'border-[#00E58F]/75'
+                  : 'border-[#00E58F]/40 hover:border-[#00D8FF]'
+              )}
             >
-              <div className="flex items-start justify-between gap-3">
+              <div className="nexus-solver-depth-inner flex items-start justify-between gap-3">
                 <div>
                   <span className="inline-flex items-center rounded-full border border-[#00E58F]/45 bg-[#00E58F]/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#00E58F]">
                     03 · SUPPLY CHAIN SCHEDULING
@@ -377,6 +408,9 @@ export function AnnealHero() {
                   <h2 className="mt-2 font-display text-lg font-bold text-[var(--ink-primary)] group-hover:text-[#00D8FF] transition-colors">
                     3D Dock Wave Lanes
                   </h2>
+                  <p className="mt-1 text-[11.5px] text-[var(--ink-secondary)] leading-snug">
+                    Assign conflict-free loading dock bays and 24h dispatch wave time slots.
+                  </p>
                 </div>
                 {/* Inline Isometric 3D Dock Bay Timeline SVG */}
                 <svg width="64" height="54" viewBox="0 0 64 54" className="shrink-0" aria-hidden="true">
@@ -391,7 +425,7 @@ export function AnnealHero() {
                 </svg>
               </div>
 
-              <div className="flex items-center justify-between pt-2.5 border-t border-[var(--border-hairline)] font-tabular">
+              <div className="nexus-solver-depth-inner flex items-center justify-between pt-2.5 border-t border-[var(--border-hairline)] font-tabular">
                 <div>
                   <div className="font-mono text-[9.5px] uppercase text-[var(--ink-muted)]">
                     Dock Clashes &amp; Utilization
