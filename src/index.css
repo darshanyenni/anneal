@@ -249,13 +249,156 @@
   transform: translateZ(16px);
 }
 
+@keyframes nexusSpinCW {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes nexusGyroSpin1 {
+  from {
+    transform: rotateX(68deg) rotateY(14deg) rotateZ(0deg);
+  }
+  to {
+    transform: rotateX(68deg) rotateY(14deg) rotateZ(360deg);
+  }
+}
+
+@keyframes nexusGyroSpin2 {
+  from {
+    transform: rotateX(58deg) rotateY(-42deg) rotateZ(360deg);
+  }
+  to {
+    transform: rotateX(58deg) rotateY(-42deg) rotateZ(0deg);
+  }
+}
+
+@keyframes nexusGyroSpin3 {
+  from {
+    transform: rotateX(74deg) rotateY(56deg) rotateZ(0deg);
+  }
+  to {
+    transform: rotateX(74deg) rotateY(56deg) rotateZ(-360deg);
+  }
+}
+
+@keyframes nexusOrbBreathe {
+  0%,
+  100% {
+    box-shadow:
+      0 0 36px rgba(0, 216, 255, 0.45),
+      0 0 72px rgba(30, 107, 255, 0.3),
+      inset 0 0 26px rgba(0, 216, 255, 0.38);
+  }
+  50% {
+    box-shadow:
+      0 0 54px rgba(0, 216, 255, 0.72),
+      0 0 98px rgba(124, 58, 237, 0.42),
+      inset 0 0 36px rgba(0, 216, 255, 0.56);
+  }
+}
+
+@keyframes nexusShockwaveExpand {
+  0% {
+    transform: translate(-50%, -50%) scale(0.45);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(3.15);
+    opacity: 0;
+  }
+}
+
+@keyframes nexusCoreFlare {
+  0% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  28% {
+    transform: scale(1.16);
+    filter: brightness(1.85);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes nexusBeamFlash {
+  0% {
+    opacity: 0;
+    stroke-width: 1.5;
+  }
+  25% {
+    opacity: 1;
+    stroke-width: 4.5;
+  }
+  100% {
+    opacity: 0;
+    stroke-width: 1.5;
+  }
+}
+
+.nexus-meridian-spin {
+  animation: nexusSpinCW 22s linear infinite;
+}
+
+.nexus-gyro-ring-1 {
+  animation: nexusGyroSpin1 10s linear infinite;
+}
+
+.nexus-gyro-ring-2 {
+  animation: nexusGyroSpin2 14s linear infinite;
+}
+
+.nexus-gyro-ring-3 {
+  animation: nexusGyroSpin3 18s linear infinite;
+}
+
+.nexus-orb-breathe {
+  animation: nexusOrbBreathe 3.8s ease-in-out infinite;
+}
+
+.nexus-orb-flare {
+  animation: nexusCoreFlare 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nexus-shockwave-ring {
+  animation: nexusShockwaveExpand 0.92s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.nexus-beam-flash {
+  animation: nexusBeamFlash 0.78s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.nexus-role-pill-3d {
+  transform-style: preserve-3d;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.26s ease, border-color 0.26s ease;
+}
+
+.nexus-role-pill-3d:hover {
+  transform: perspective(900px) rotateX(4deg) translateY(-4px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nexus-3d-grid-floor,
-  .nexus-energy-connector {
+  .nexus-energy-connector,
+  .nexus-meridian-spin,
+  .nexus-gyro-ring-1,
+  .nexus-gyro-ring-2,
+  .nexus-gyro-ring-3,
+  .nexus-orb-breathe,
+  .nexus-orb-flare,
+  .nexus-shockwave-ring,
+  .nexus-beam-flash {
     animation: none;
   }
   .nexus-solver-trio-card:hover,
-  .nexus-solver-depth-inner {
+  .nexus-solver-depth-inner,
+  .nexus-role-pill-3d:hover {
     transform: none;
   }
 }
